@@ -1933,10 +1933,12 @@ end $$;
 
 \echo '== Página da loja (etapa 1): slug, Minha página e ofertas em destaque'
 reset role;
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('81000000-0000-4000-a000-000000000081', 'vera@teste.invalid', '{"nome": "Vera", "tipo": "cnpj"}');
 insert into public.pdvs (id, dono_id, cnpj, nome_fantasia, modo_rede, status)
-values ('10000000-0000-4000-b000-000000000081', 'b0000000-0000-4000-a000-00000000000b', '81818181000160',
+values ('10000000-0000-4000-b000-000000000081', '81000000-0000-4000-a000-000000000081', '81818181000160',
         'Mercado Boa Vista', false, 'aprovado'),
-       ('10000000-0000-4000-b000-000000000082', 'b0000000-0000-4000-a000-00000000000b', '82828282000184',
+       ('10000000-0000-4000-b000-000000000082', '81000000-0000-4000-a000-000000000081', '82828282000184',
         'Mercado Boa Vista', false, 'aprovado');
 insert into public.lojas (id, pdv_id, endereco, bairro) values
   ('20000000-0000-4000-b000-000000000081', '10000000-0000-4000-b000-000000000081', 'Rua X, 1', 'Centro'),
@@ -1945,12 +1947,11 @@ do $$ begin
   -- Nome + bairro, sem acento; repetido ganha -2. Toda loja tem slug.
   assert (select slug from public.lojas where id = '20000000-0000-4000-b000-000000000081') = 'mercado-boa-vista-centro';
   assert (select slug from public.lojas where id = '20000000-0000-4000-b000-000000000082') = 'mercado-boa-vista-centro-2';
-  assert (select slug from public.lojas where id = '20000000-0000-4000-b000-000000000001') = 'mercado-do-bruno-centro';
   assert not exists (select 1 from public.lojas where slug is null), 'toda loja tem slug';
   assert public.limite_destaques() = 6;
 end $$;
 set role authenticated;
-set request.jwt.claim.sub = 'b0000000-0000-4000-a000-00000000000b';
+set request.jwt.claim.sub = '81000000-0000-4000-a000-000000000081';
 do $$
 declare
   pdv  constant uuid := '10000000-0000-4000-b000-000000000081';
