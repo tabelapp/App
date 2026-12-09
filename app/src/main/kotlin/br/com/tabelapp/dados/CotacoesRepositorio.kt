@@ -48,6 +48,12 @@ interface CotacoesRepositorio {
     suspend fun bannersDaLoja(pdvId: String): List<Banner>
 
     /**
+     * Pedido pelo WhatsApp liberado para esta loja? (interruptor de plano no banco,
+     * `configuracao_app.pedido_whatsapp`). Nada do pedido vai para o servidor.
+     */
+    suspend fun pedidoLiberado(lojaId: String): Boolean
+
+    /**
      * Histórico geral do produto do preço [cotacaoId], em todas as lojas (gráfico da página do produto):
      * últimos 90 dias, um ponto por dia (a média entre as lojas daquele dia), em ordem de data.
      */

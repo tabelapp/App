@@ -64,6 +64,11 @@ jobs:
         env:
           SUPABASE_URL: ''
         run: ./gradlew :app:testDebugUnitTest --stacktrace
+      # TEMPORÁRIO (prévias do pedido para o PR; sai antes do merge).
+      - name: Prévias do pedido no log
+        if: always()
+        run: |
+          n=0; for f in app/build/previa-pedido/*.png; do n=$((n+1)); echo "ARQ $n $(basename "$f")"; base64 -w 4000 "$f" | sed "s/^/PREVIA $n /"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

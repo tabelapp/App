@@ -55,3 +55,40 @@ h2 { font-size: 1.125rem; margin: 1.75rem 0 0.625rem; }
   .rodape-fixo { flex-wrap: nowrap; }
   .rodape-fixo p { flex: 1; text-align: left; }
 }
+/* Pedido pelo WhatsApp (Fase 2): "Adicionar" / − n + em cada item, barra no rodapé e a lista. */
+.item { flex-wrap: wrap; }
+.item .nome { flex: 1 1 0; }
+.item > .qtd { flex: 1 1 100%; justify-content: flex-end; }
+.qtd { display: flex; align-items: center; gap: 0.5rem; }
+.qtd button { font: inherit; cursor: pointer; }
+.adicionar { background: transparent; color: var(--amarelo); border: 1px solid var(--amarelo); border-radius: 1.25rem;
+  padding: 0.375rem 1rem; font-weight: 700; min-height: 2.5rem; }
+.passo { width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 1px solid var(--amarelo); background: transparent;
+  color: var(--amarelo); font-size: 1.25rem; font-weight: 700; line-height: 1; padding: 0; flex: none; }
+.passo:disabled { opacity: 0.4; cursor: default; }
+.qtd .numero { min-width: 1.75rem; text-align: center; font-weight: 800; }
+.pedido-barra { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.375rem 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--contorno); }
+.pedido-barra[hidden] { display: none; }
+.pedido-barra .resumo { margin: 0; font-size: 0.9375rem; flex: 1 1 12rem; text-align: left; }
+.pedido-barra .botao { border: 0; font: inherit; font-weight: 700; cursor: pointer; padding: 0.5rem 1.25rem; font-size: 0.9375rem; }
+dialog.pedido { width: 100%; max-width: 40rem; max-height: 100%; height: 100%; margin: 0 auto; border: 0; padding: 1rem;
+  background: var(--fundo); color: var(--texto); overflow-y: auto; }
+dialog.pedido::backdrop { background: rgba(0, 0, 0, 0.6); }
+.pedido-topo { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.pedido-topo h2 { margin: 0; }
+.fechar { background: transparent; border: 0; color: var(--texto); font-size: 2rem; line-height: 1; width: 2.75rem;
+  height: 2.75rem; cursor: pointer; flex: none; }
+.pedido-itens { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.pedido-itens li { background: var(--cartao); border: 1px solid var(--contorno); border-radius: 0.75rem;
+  padding: 0.625rem 0.875rem; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: center; justify-content: space-between; }
+.pedido-itens .nome { font-weight: 700; overflow-wrap: anywhere; min-width: 0; flex: 1 1 10rem; }
+.pedido-itens .det { color: var(--texto-2); font-size: 0.8125rem; display: block; font-weight: 400; }
+.pedido-total { font-size: 1.125rem; font-weight: 800; color: var(--amarelo); margin: 1rem 0 0.25rem; }
+.pedido-aviso { color: var(--texto); font-size: 0.9375rem; margin: 0 0 1rem; }
+dialog.pedido .botao { display: block; width: 100%; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+.pedido-nota { color: var(--texto-2); font-size: 0.8125rem; margin: 0.5rem 0 1rem; }
+.limpar { background: transparent; border: 0; color: var(--texto-2); text-decoration: underline; font: inherit;
+  padding: 0.5rem 0; cursor: pointer; display: block; margin: 0 auto 0.75rem; }
+dialog.pedido .continuar { background: transparent; color: var(--amarelo); border: 1px solid var(--amarelo); margin-top: 0.5rem; }
+.valor-total { white-space: nowrap; }

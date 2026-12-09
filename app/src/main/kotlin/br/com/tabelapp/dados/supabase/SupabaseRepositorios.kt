@@ -425,6 +425,10 @@ class SupabaseCotacoesRepositorio(private val supabase: SupabaseClient) : Cotaco
             .decodeList<PontoPrecoDto>().map { PontoPreco(LocalDate.parse(it.data), it.precoCentavos, it.precoApp) }
     }
 
+    override suspend fun pedidoLiberado(lojaId: String): Boolean = traduzindoErros {
+        supabase.postgrest.rpc("pedido_liberado", buildJsonObject { put("p_loja_id", lojaId) }).decodeAs<Boolean>()
+    }
+
     override suspend fun bannersDaLoja(pdvId: String): List<Banner> = traduzindoErros {
         supabase.postgrest.rpc("banners_da_loja", buildJsonObject { put("p_pdv_id", pdvId) })
             .decodeList<BannerDto>().map { d ->

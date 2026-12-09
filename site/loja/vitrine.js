@@ -1,6 +1,10 @@
 // Vitrine da loja: lê o slug do endereço (loja/?<slug>), busca os dados públicos pelas funções
 // vitrine_loja, vitrine_destaques e vitrine_precos e monta a página. Todo texto entra como
 // textContent (nada do que a loja escreve vira código na página).
+//
+// Pedido pelo WhatsApp (Fase 2): o cliente monta a lista e o WhatsApp DELE abre com a mensagem
+// pronta para a loja. A lista fica só neste navegador (localStorage); nada vai para o servidor.
+// A mensagem segue a mesma regra do app (core/PedidoWhatsApp.kt).
 (function () {
   'use strict';
   const cfg = window.TABELAPP_SUPABASE || {};
@@ -19,7 +23,7 @@
     raiz.replaceChildren(el('p', 'estado', texto));
   }
   function normalizar(t) {
-    return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   }
   function data(iso) {
     const [a, m, d] = (iso || '').split('-');
@@ -88,6 +92,193 @@
     return box;
   }
 
+  // ---------- Pedido pelo WhatsApp ----------
+  const PEDIDO = {
+    abertura: 'Olá! Montei este pedido pelo Tabelapp:',
+    fechamento: 'Preços do Tabelapp, sujeitos a confirmação. Podemos combinar entrega/pagamento?',
+    aviso: 'O total é só uma estimativa. A loja confirma os preços.',
+    qtdMax: 99,
+    itensMax: 100,
+  };
+  const pedido = { ativo: false, numero: null, lista: [], ouvintes: [] };
+
+  // "R$ 1.234,56" (igual ao Dinheiro.formatar do app, com espaço comum).
+  function dinheiro(centavos) {
+    const reaisTxt = String(Math.floor(Math.abs(centavos) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${centavos < 0 ? '-' : ''}R$ ${reaisTxt},${String(Math.abs(centavos) % 100).padStart(2, '0')}`;
+  }
+  function numeroLoja(telefone) {
+    let d = (telefone || '').replace(/\D/g, '');
+    if (d.length === 10 || d.length === 11) d = '55' + d;
+    return d.length >= 12 && d.length <= 13 ? d : null;
+  }
+  function chavePedido() { return `pedido-${slug}`; }
+  function guardar() {
+    try { localStorage.setItem(chavePedido(), JSON.stringify(pedido.lista)); } catch (e) { /* sem armazenamento: só nesta visita */ }
+  }
+  function lerGuardado() {
+    try { return JSON.parse(localStorage.getItem(chavePedido()) || '[]') || []; } catch (e) { return []; }
+  }
+  function quantidade(produto) {
+    const k = normalizar(produto);
+    const achado = pedido.lista.find((x) => normalizar(x.produto) === k);
+    return achado ? achado.quantidade : 0;
+  }
+  function alterar(item, delta) {
+    const k = normalizar(item.produto);
+    const i = pedido.lista.findIndex((x) => normalizar(x.produto) === k);
+    const atual = i >= 0 ? pedido.lista[i].quantidade : 0;
+    const nova = Math.max(0, Math.min(PEDIDO.qtdMax, atual + delta));
+    if (i < 0 && (nova === 0 || pedido.lista.length >= PEDIDO.itensMax)) return;
+    if (nova === 0) pedido.lista.splice(i, 1);
+    else if (i >= 0) pedido.lista[i].quantidade = nova;
+    else pedido.lista.push({ produto: item.produto, preco_centavos: item.preco_centavos, unidade: item.unidade, quantidade: nova });
+    guardar();
+    pedido.ouvintes.forEach((f) => f());
+  }
+  function linhaPedido(x) {
+    const un = SUFIXO[x.unidade] && x.unidade !== 'unidade' ? ` (${SUFIXO[x.unidade]})` : '';
+    return `${x.quantidade}x ${x.produto.trim()}${un} - ${dinheiro(x.preco_centavos * x.quantidade)}`;
+  }
+  function totalCentavos() { return pedido.lista.reduce((t, x) => t + x.preco_centavos * x.quantidade, 0); }
+  function contagem() { return pedido.lista.reduce((t, x) => t + x.quantidade, 0); }
+  function mensagemPedido() {
+    return [PEDIDO.abertura, ...pedido.lista.map(linhaPedido), `Total estimado: ${dinheiro(totalCentavos())}`, PEDIDO.fechamento].join('\n');
+  }
+
+  // Botão "Adicionar" que vira "− 2 +" depois do primeiro toque.
+  function controleQuantidade(item) {
+    const box = el('div', 'qtd');
+    function desenhar() {
+      const q = quantidade(item.produto);
+      if (!q) {
+        const add = el('button', 'adicionar', 'Adicionar');
+        add.type = 'button';
+        add.setAttribute('aria-label', `Adicionar ${item.produto} ao pedido`);
+        add.addEventListener('click', () => alterar(item, +1));
+        box.replaceChildren(add);
+        return;
+      }
+      const menos = el('button', 'passo', '−');
+      menos.type = 'button';
+      menos.setAttribute('aria-label', `Tirar um ${item.produto}`);
+      menos.addEventListener('click', () => alterar(item, -1));
+      const n = el('span', 'numero', String(q));
+      n.setAttribute('aria-label', `${q} no pedido`);
+      const mais = el('button', 'passo', '+');
+      mais.type = 'button';
+      mais.setAttribute('aria-label', `Mais um ${item.produto}`);
+      mais.disabled = q >= PEDIDO.qtdMax;
+      mais.addEventListener('click', () => alterar(item, +1));
+      box.replaceChildren(menos, n, mais);
+    }
+    pedido.ouvintes.push(desenhar);
+    desenhar();
+    return box;
+  }
+
+  function barraPedido() {
+    const barra = el('div', 'pedido-barra');
+    barra.hidden = true;
+    const resumo = el('p', 'resumo');
+    const ver = el('button', 'botao', 'Ver pedido');
+    ver.type = 'button';
+    ver.addEventListener('click', abrirPedido);
+    barra.append(resumo, ver);
+    pedido.ouvintes.push(() => {
+      const q = contagem();
+      barra.hidden = q === 0;
+      resumo.replaceChildren(
+        el('strong', null, `${q} ${q === 1 ? 'item' : 'itens'}`),
+        document.createTextNode(' · Total estimado '),
+        el('span', 'valor-total', dinheiro(totalCentavos())),
+      );
+      ajustarEspaco();
+    });
+    return barra;
+  }
+
+  let dialogo = null;
+  function abrirPedido() {
+    if (!dialogo) {
+      dialogo = el('dialog', 'pedido');
+      dialogo.setAttribute('aria-labelledby', 'pedido-titulo');
+      document.body.append(dialogo);
+      pedido.ouvintes.push(() => { if (dialogo.open) desenharPedido(); });
+    }
+    desenharPedido();
+    if (typeof dialogo.showModal === 'function') dialogo.showModal(); else dialogo.setAttribute('open', '');
+  }
+  function fecharPedido() {
+    if (typeof dialogo.close === 'function') dialogo.close(); else dialogo.removeAttribute('open');
+  }
+  function desenharPedido() {
+    const topo = el('div', 'pedido-topo');
+    const titulo = el('h2', null, 'Meu pedido');
+    titulo.id = 'pedido-titulo';
+    const fechar = el('button', 'fechar', '×');
+    fechar.type = 'button';
+    fechar.setAttribute('aria-label', 'Fechar');
+    fechar.addEventListener('click', fecharPedido);
+    topo.append(titulo, fechar);
+    const partes = [topo];
+    if (!pedido.lista.length) {
+      partes.push(el('p', 'vazio', 'Sua lista está vazia. Toque em "Adicionar" nos produtos.'));
+    } else {
+      const ul = el('ul', 'pedido-itens');
+      pedido.lista.forEach((x) => {
+        const li = el('li');
+        const nome = el('span', 'nome', x.produto);
+        const un = SUFIXO[x.unidade] ? ` / ${SUFIXO[x.unidade]}` : '';
+        nome.append(el('span', 'det', `${dinheiro(x.preco_centavos)}${un} · subtotal ${dinheiro(x.preco_centavos * x.quantidade)}`));
+        li.append(nome, controleSoltos(x));
+        ul.append(li);
+      });
+      partes.push(ul);
+      partes.push(el('p', 'pedido-total', `Total estimado: ${dinheiro(totalCentavos())}`));
+      partes.push(el('p', 'pedido-aviso', PEDIDO.aviso));
+      const enviar = el('a', 'botao whatsapp', 'Enviar pedido para a loja');
+      enviar.href = `https://wa.me/${pedido.numero}?text=${encodeURIComponent(mensagemPedido())}`;
+      enviar.rel = 'noopener';
+      enviar.target = '_blank';
+      partes.push(enviar);
+      partes.push(el('p', 'pedido-nota', 'Abre o seu WhatsApp com a mensagem pronta. Você confere e envia. O Tabelapp não envia nada sozinho.'));
+      const limpar = el('button', 'limpar', 'Limpar a lista');
+      limpar.type = 'button';
+      limpar.addEventListener('click', () => {
+        pedido.lista = [];
+        guardar();
+        pedido.ouvintes.forEach((f) => f());
+      });
+      partes.push(limpar);
+    }
+    const voltar = el('button', 'botao continuar', 'Continuar escolhendo');
+    voltar.type = 'button';
+    voltar.addEventListener('click', fecharPedido);
+    partes.push(voltar);
+    dialogo.replaceChildren(...partes);
+  }
+  // − n + dentro da lista (o item salvo já tem preço e unidade).
+  function controleSoltos(x) {
+    const box = el('div', 'qtd');
+    const menos = el('button', 'passo', '−');
+    menos.type = 'button';
+    menos.setAttribute('aria-label', `Tirar um ${x.produto}`);
+    menos.addEventListener('click', () => alterar(x, -1));
+    const mais = el('button', 'passo', '+');
+    mais.type = 'button';
+    mais.setAttribute('aria-label', `Mais um ${x.produto}`);
+    mais.disabled = x.quantidade >= PEDIDO.qtdMax;
+    mais.addEventListener('click', () => alterar(x, +1));
+    box.append(menos, el('span', 'numero', String(x.quantidade)), mais);
+    return box;
+  }
+  // O rodapé fixo cresce com a barra do pedido: a página ganha espaço embaixo para nada ficar escondido.
+  function ajustarEspaco() {
+    const rodape = document.querySelector('.rodape-fixo');
+    if (rodape) raiz.style.paddingBottom = `${rodape.offsetHeight + 24}px`;
+  }
+
   function linhaItem(i) {
     const li = el('li', i.destaque ? 'item oferta' : 'item');
     const nome = el('span', 'nome', i.produto);
@@ -106,6 +297,7 @@
       if (i.preco_normal_centavos) preco.append(el('span', 'normal', reais.format(i.preco_normal_centavos / 100)));
     }
     li.append(nome, preco);
+    if (pedido.ativo) li.append(controleQuantidade(i));
     return li;
   }
 
@@ -171,14 +363,32 @@
     if (!slug) return mensagem('Endereço da vitrine incompleto. Peça o link de novo à loja.');
     if (!cfg.url || !cfg.chave) return mensagem('Vitrine indisponível no momento. Tente mais tarde.');
     try {
-      const [lojas, banners, itens] = await Promise.all([
+      const [lojas, banners, itens, liberado] = await Promise.all([
         rpc('vitrine_loja', { p_slug: slug }),
         rpc('vitrine_destaques', { p_slug: slug }),
         rpc('vitrine_precos', { p_slug: slug, p_limite: 500 }),
+        // Interruptor de plano no banco; se falhar, a vitrine abre sem o pedido.
+        rpc('vitrine_pedido_liberado', { p_slug: slug }).catch(() => false),
       ]);
       const loja = (lojas || [])[0];
       if (!loja) return mensagem('Vitrine não encontrada. Confira o link com a loja.');
       document.title = `${loja.nome} — Vitrine no Tabelapp`;
+      pedido.numero = numeroLoja(loja.whatsapp);
+      pedido.ativo = liberado === true && !!pedido.numero && !!(itens && itens.length);
+      if (pedido.ativo) {
+        // Volta a lista guardada com o preço de hoje; o que saiu da tabela sai da lista.
+        const hoje = new Map(itens.map((i) => [normalizar(i.produto), i]));
+        pedido.lista = lerGuardado()
+          .filter((x) => x && hoje.has(normalizar(x.produto)))
+          .map((x) => {
+            const i = hoje.get(normalizar(x.produto));
+            return { produto: i.produto, preco_centavos: i.preco_centavos, unidade: i.unidade,
+              quantidade: Math.max(1, Math.min(PEDIDO.qtdMax, parseInt(x.quantidade, 10) || 1)) };
+          })
+          .slice(0, PEDIDO.itensMax);
+        guardar();
+        document.querySelector('.rodape-fixo').prepend(barraPedido());
+      }
       const partes = [cabecalho(loja)];
       if (banners && banners.length) partes.push(destaques(banners));
       const ofertas = (itens || []).filter((i) => i.destaque);
@@ -192,6 +402,7 @@
       }
       partes.push(itens && itens.length ? tabela(itens) : el('p', 'vazio', 'Esta loja ainda não publicou preços.'));
       raiz.replaceChildren(...partes);
+      pedido.ouvintes.forEach((f) => f());
       contarVisualizacao(banners || []);
     } catch (e) {
       mensagem('Não deu para carregar a vitrine agora. Confira a internet e tente de novo.');

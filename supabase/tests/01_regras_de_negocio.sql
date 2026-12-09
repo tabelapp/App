@@ -2089,4 +2089,55 @@ reset role;
 update public.pdvs set status = 'aprovado' where id = '10000000-0000-4000-a000-000000000002';
 delete from public.cotacoes where produto in ('Vitrine Arroz Teste 5kg', 'Vitrine Pausado Teste');
 
+\echo '== Fase 2: pedido pelo WhatsApp (só o interruptor de plano; nada do pedido é gravado)'
+-- Fase 2: pedido pelo WhatsApp. Só um interruptor; nada do pedido é gravado.
+set role anon;
+do $$ begin
+  -- "todos" (padrão): liberado.
+  assert public.vitrine_pedido_liberado('quitandinha');
+  assert public.pedido_liberado('20000000-0000-4000-a000-000000000003');
+  assert not public.vitrine_pedido_liberado('nao-existe');
+  assert not public.pedido_liberado('99999999-0000-4000-a000-000000000000');
+end $$;
+select pg_temp.espera_erro($q$select public._pedido_liberado(p) from public.pdvs p limit 1$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.configuracao_app$q$, 'permission denied');
+reset role;
+do $$ begin
+  assert (select valor #>> '{}' from public.configuracao_app where chave = 'pedido_whatsapp') = 'todos';
+end $$;
+-- "nenhum": desligado para todos.
+update public.configuracao_app set valor = '"nenhum"' where chave = 'pedido_whatsapp';
+set role anon;
+do $$ begin
+  assert not public.vitrine_pedido_liberado('quitandinha');
+  assert not public.pedido_liberado('20000000-0000-4000-a000-000000000003');
+end $$;
+reset role;
+-- "pagos": segue o plano efetivo (grátis = não; plano pago ou fundador = sim).
+update public.configuracao_app set valor = '"pagos"' where chave = 'pedido_whatsapp';
+do $$ begin
+  assert (select public._plano_efetivo(p) from public.pdvs p where slug = 'mercearia-do-gil') = 'gratis';
+  assert (select public._plano_efetivo(p) from public.pdvs p where slug = 'quitandinha') <> 'gratis';
+  -- A regra em si (sem depender de a loja estar ativa).
+  assert (select not public._pedido_liberado(p) from public.pdvs p where slug = 'mercearia-do-gil');
+  assert (select public._pedido_liberado(p) from public.pdvs p where slug = 'quitandinha');
+end $$;
+set role anon;
+do $$ begin
+  assert not public.vitrine_pedido_liberado('mercearia-do-gil'), 'plano grátis não libera';
+  assert public.vitrine_pedido_liberado('quitandinha'), 'plano pago libera';
+  assert public.pedido_liberado('20000000-0000-4000-a000-000000000003');
+end $$;
+reset role;
+-- Loja suspensa: não libera, mesmo com "todos".
+update public.configuracao_app set valor = '"todos"' where chave = 'pedido_whatsapp';
+update public.pdvs set status = 'suspenso' where id = '10000000-0000-4000-a000-000000000002';
+set role anon;
+do $$ begin
+  assert not public.vitrine_pedido_liberado('quitandinha');
+  assert not public.pedido_liberado('20000000-0000-4000-a000-000000000003');
+end $$;
+reset role;
+update public.pdvs set status = 'aprovado' where id = '10000000-0000-4000-a000-000000000002';
+
 \echo 'OK — todos os testes do banco passaram'
