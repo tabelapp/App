@@ -9532,6 +9532,45 @@ $$;
 revoke execute on function public.definir_horario_loja(uuid, text) from public, anon;
 grant execute on function public.definir_horario_loja(uuid, text) to authenticated;
 
+-- "Minhas lojas" (painel do PDV) passa a trazer o horário (coluna nova no fim; apps antigos ignoram).
+drop function if exists public.minhas_lojas(uuid);
+create function public.minhas_lojas(p_pdv_id uuid)
+returns table (
+  id                  uuid,
+  nome                text,
+  endereco            text,   -- completo, para exibir
+  logradouro          text,
+  bairro              text,
+  cidade              text,
+  uf                  text,
+  telefone            text,
+  whatsapp            text,
+  latitude            double precision,
+  longitude           double precision,
+  coordenadas_origem  text,
+  horario             text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.eh_dono_pdv(p_pdv_id) then
+    raise exception 'sem_permissao';
+  end if;
+  return query
+    select l.id, l.nome, concat_ws(', ', l.endereco, l.bairro, l.cidade || ' - ' || l.uf),
+           l.endereco, l.bairro, l.cidade, l.uf::text, l.telefone, l.whatsapp,
+           l.latitude, l.longitude, l.coordenadas_origem, l.horario
+    from public.lojas l
+    where l.pdv_id = p_pdv_id and l.ativa
+    order by l.created_at;
+end;
+$$;
+revoke execute on function public.minhas_lojas(uuid) from public, anon;
+grant execute on function public.minhas_lojas(uuid) to authenticated;
+
 -- Logo (o dono envia a imagem para logos/<pdv_id>/ e grava o caminho; null tira a logo).
 create or replace function public.definir_logo(p_pdv_id uuid, p_caminho text)
 returns void

@@ -1991,6 +1991,7 @@ set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
 do $$ begin
   assert (select slug from public.minha_vitrine('10000000-0000-4000-a000-000000000002')) = 'mercado-quitandinha';
   perform public.definir_horario_loja('20000000-0000-4000-a000-000000000003', '  Todos os dias, 7h às 22h  ');
+  assert (select horario from public.minhas_lojas('10000000-0000-4000-a000-000000000002')) = 'Todos os dias, 7h às 22h';
 end $$;
 set request.jwt.claim.sub = 'a0000000-0000-4000-a000-00000000000a';
 select pg_temp.espera_erro($q$select public.definir_horario_loja('20000000-0000-4000-a000-000000000003', 'x')$q$, 'sem_permissao');
