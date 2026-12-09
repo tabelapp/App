@@ -237,7 +237,9 @@ class PainelPdvViewModel(
         viewModelScope.launch {
             try {
                 repositorio.atualizarPdv(pdv.id, nome, site.ifBlank { null })
+                val horarioAntes = _estado.value.lojas.firstOrNull { it.id == loja.id }?.horario
                 repositorio.atualizarLoja(loja)
+                if (loja.horario?.trim().orEmpty() != horarioAntes.orEmpty()) repositorio.definirHorario(loja.id, loja.horario)
                 _estado.update { it.copy(nomeFantasia = nome.trim(), site = site.trim().ifEmpty { null }, mensagem = "Dados atualizados.") }
                 aoTerminar()
                 carregar()
@@ -283,6 +285,42 @@ class PainelPdvViewModel(
                 carregar()
             } catch (ex: ErroAmigavel) {
                 _estado.update { it.copy(mensagem = ex.message) }
+            }
+        }
+    }
+
+    /** Estrelinha: marca/desmarca o item como oferta da vitrine. */
+    fun destacarItem(p: PrecoPdv, destacar: Boolean) {
+        viewModelScope.launch {
+            try {
+                repositorio.destacarItem(p.id, destacar)
+                _estado.update { it.copy(mensagem = if (destacar) "Item nas ofertas da vitrine." else "Item fora das ofertas da vitrine.") }
+                carregar()
+            } catch (ex: ErroAmigavel) {
+                _estado.update { it.copy(mensagem = ex.message) }
+            }
+        }
+    }
+
+    /** Link da vitrine para compartilhar (null = ainda sem vitrine). */
+    fun linkDaVitrine(aoReceber: (slug: String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                aoReceber(repositorio.minhaVitrine(pdv.id))
+            } catch (ex: ErroAmigavel) {
+                _estado.update { it.copy(mensagem = ex.message) }
+            }
+        }
+    }
+
+    /** Logo da loja (JPEG já reduzido). */
+    fun enviarLogo(jpeg: ByteArray) {
+        viewModelScope.launch {
+            try {
+                repositorio.enviarLogo(pdv.id, jpeg)
+                _estado.update { it.copy(mensagem = "Logo atualizada. Ela aparece na sua vitrine.") }
+            } catch (ex: ErroAmigavel) {
+                _estado.update { it.copy(mensagem = if (ex.tipo == null) ex.message else Erros.texto(TipoErro.FALHA_UPLOAD_FOTO)) }
             }
         }
     }

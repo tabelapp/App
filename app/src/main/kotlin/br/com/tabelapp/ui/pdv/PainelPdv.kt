@@ -1,7 +1,11 @@
 package br.com.tabelapp.ui.pdv
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +34,10 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,10 +88,14 @@ import br.com.tabelapp.core.RascunhoPreco
 import br.com.tabelapp.core.TipoEmpresa
 import br.com.tabelapp.core.Unidade
 import br.com.tabelapp.core.Validade
+import br.com.tabelapp.core.Vitrine
 import br.com.tabelapp.ui.tema.CoresTabelapp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Área do PDV (um CNPJ = uma loja) aprovado: cadastro, tabela de preços oficial e promoções.
@@ -113,6 +125,14 @@ fun PainelPdv(
     val emRede = pdv.modoRede && redeCom.isNotEmpty()
     val pedirLocalizacao = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         vm.usarLocalizacaoDoCelular()
+    }
+    val escopo = rememberCoroutineScope()
+    // Logo da loja: escolhe na galeria, reduz (lado maior até 512 px) e envia.
+    val seletorLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) escopo.launch {
+            withContext(Dispatchers.Default) { container.imagens.jpegReduzido(uri, ladoMaximo = 512, qualidade = 85) }
+                ?.let(vm::enviarLogo)
+        }
     }
     val seletorPlanilha = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) lerArquivoPlanilha(contexto, uri)?.let { (bytes, nome) -> vm.abrirPlanilha(bytes, nome) }
@@ -166,6 +186,23 @@ fun PainelPdv(
                         }
                     }
                 }
+            }
+        }
+        // Vitrine pública: link para o PDV mandar aos clientes, e a logo que aparece nela.
+        if (!anunciante) {
+            item {
+                CartaoVitrine(
+                    aoCompartilhar = {
+                        vm.linkDaVitrine { slug ->
+                            if (slug == null) {
+                                Toast.makeText(contexto, "Sua vitrine fica pronta depois que o cadastro é aprovado.", Toast.LENGTH_LONG).show()
+                            } else {
+                                compartilharVitrine(contexto, Vitrine.mensagem(estado.nomeFantasia, slug))
+                            }
+                        }
+                    },
+                    aoEnviarLogo = { seletorLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                )
             }
         }
         // Mais de um CNPJ na conta: escolher se esta loja divide a tabela com as outras.
@@ -241,6 +278,7 @@ fun PainelPdv(
                 LinhaPreco(
                     p, aoEditar = { vm.editar(p) }, aoExcluir = { excluindo = p },
                     aoPausar = { pausar -> vm.pausarItem(p, pausar) },
+                    aoDestacar = { destacar -> vm.destacarItem(p, destacar) },
                 )
             }
         }
@@ -423,7 +461,9 @@ private fun CartaoPromocao(p: PromocaoPdv, aoEditar: () -> Unit, aoExcluir: () -
 }
 
 @Composable
-private fun LinhaPreco(p: PrecoPdv, aoEditar: () -> Unit, aoExcluir: () -> Unit, aoPausar: (Boolean) -> Unit) {
+private fun LinhaPreco(
+    p: PrecoPdv, aoEditar: () -> Unit, aoExcluir: () -> Unit, aoPausar: (Boolean) -> Unit, aoDestacar: (Boolean) -> Unit,
+) {
     Column {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = aoEditar).padding(vertical = 6.dp),
@@ -450,6 +490,14 @@ private fun LinhaPreco(p: PrecoPdv, aoEditar: () -> Unit, aoExcluir: () -> Unit,
             }
             Text(PrecoExibido.texto(p.precoCentavos, p.unidade, p.aPartirDe), fontWeight = FontWeight.Bold,
                 color = CoresTabelapp.Preco)
+            // Estrelinha: o item aparece nas Ofertas da vitrine.
+            IconButton(onClick = { aoDestacar(!p.destaque) }) {
+                Icon(
+                    if (p.destaque) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                    contentDescription = if (p.destaque) "Tirar das ofertas da vitrine" else "Colocar nas ofertas da vitrine",
+                    tint = if (p.destaque) CoresTabelapp.AmareloMarca else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             // Pausar e reativar são grátis (reativar só até o limite do plano).
             if (p.estado != EstadoItem.VENCIDO) {
                 val pausado = p.estado == EstadoItem.PAUSADO
@@ -642,5 +690,36 @@ private fun CartaoModoRede(ligado: Boolean, redeCom: List<MeuPdv>, aoMudar: (Boo
             Switch(checked = ligado, onCheckedChange = aoMudar)
         }
     }
+}
+
+/** Vitrine pública: compartilhar o link com os clientes e enviar a logo da loja. */
+@Composable
+private fun CartaoVitrine(aoCompartilhar: () -> Unit, aoEnviarLogo: () -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Minha vitrine", fontWeight = FontWeight.Bold)
+            Text(
+                "Uma página com os seus preços e ofertas para mandar aos clientes pelo WhatsApp. " +
+                    "Marque com a estrelinha os itens que entram nas ofertas.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = aoCompartilhar, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Compartilhar minha vitrine")
+            }
+            OutlinedButton(onClick = aoEnviarLogo, modifier = Modifier.fillMaxWidth()) { Text("Enviar a logo da loja") }
+        }
+    }
+}
+
+/** Compartilhamento do Android com a mensagem pronta e o link da vitrine. */
+private fun compartilharVitrine(contexto: Context, mensagem: String) {
+    val envio = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, mensagem)
+    }
+    contexto.startActivity(Intent.createChooser(envio, "Compartilhar minha vitrine"))
 }
 

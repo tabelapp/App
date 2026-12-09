@@ -63,6 +63,8 @@ data class LojaPdv(
     val local: PontoGeo? = null,
     /** true = o dono usou "Estou na loja" (localização do celular), não o endereço. */
     val localPeloAparelho: Boolean = false,
+    /** Horário de funcionamento (texto livre, aparece na vitrine). */
+    val horario: String? = null,
 ) {
     /** Endereço completo para o Geocoder. */
     val enderecoParaMapa: String? get() = MapaPrecos.enderecoParaGeocoder(endereco)
@@ -83,6 +85,8 @@ data class PrecoPdv(
     val aPartirDe: Boolean = false,
     /** Publicado, pausado pelo PDV, pausado pelo limite do plano ou vencido. */
     val estado: EstadoItem = EstadoItem.ATIVO,
+    /** Estrelinha: o item aparece nas Ofertas da vitrine da loja. */
+    val destaque: Boolean = false,
 )
 
 /**

@@ -52,6 +52,19 @@ interface PdvRepositorio {
     /** Pausa (grátis) ou reativa um item. Reativar acima do limite efetivo dá erro "limite_catalogo". */
     suspend fun pausarItem(precoId: String, pausar: Boolean)
 
+    // --- Vitrine pública (página web da loja) ---
+    /** Slug do link da vitrine (null = ainda sem vitrine, ex.: cadastro não aprovado). */
+    suspend fun minhaVitrine(pdvId: String): String?
+
+    /** Estrelinha: o item vira oferta na vitrine. */
+    suspend fun destacarItem(precoId: String, destacar: Boolean)
+
+    /** Envia a logo (JPEG já reduzido) e grava no cadastro. */
+    suspend fun enviarLogo(pdvId: String, jpeg: ByteArray)
+
+    /** Horário de funcionamento da loja (texto livre; vazio = tira). */
+    suspend fun definirHorario(lojaId: String, horario: String?)
+
     /**
      * Inclui ou atualiza um item. Atualizar nunca é bloqueado; item novo acima do
      * limite do plano lança [ErroAmigavel] com codigo "limite_catalogo".
