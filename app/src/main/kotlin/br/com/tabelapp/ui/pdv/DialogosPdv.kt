@@ -51,6 +51,7 @@ import br.com.tabelapp.core.ContatoTabelapp
 import br.com.tabelapp.core.LojaPdv
 import br.com.tabelapp.core.Mensagens
 import br.com.tabelapp.core.PromocaoPdv
+import br.com.tabelapp.core.Vitrine
 import br.com.tabelapp.dados.Imagens
 import br.com.tabelapp.ui.comum.WhatsApp
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +75,7 @@ fun DialogoCadastro(
     var cidade by rememberSaveable { mutableStateOf(loja.cidade.orEmpty()) }
     var telefone by rememberSaveable { mutableStateOf(loja.telefone.orEmpty()) }
     var whatsapp by rememberSaveable { mutableStateOf(loja.whatsapp.orEmpty()) }
+    var horario by rememberSaveable { mutableStateOf(loja.horario.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = aoFechar,
@@ -88,6 +90,7 @@ fun DialogoCadastro(
                 Campo("Cidade", cidade) { cidade = it.take(80) }
                 Campo("Telefone", telefone, KeyboardType.Phone) { telefone = it.take(20) }
                 Campo("WhatsApp", whatsapp, KeyboardType.Phone) { whatsapp = it.take(20) }
+                Campo("Horário de funcionamento (opcional, ex.: Seg a sáb, 8h às 20h)", horario) { horario = it.take(Vitrine.HORARIO_MAX) }
                 Text(
                     "O WhatsApp aparece no card de preço: o cliente fala direto com você, já com a oferta na mensagem.",
                     style = MaterialTheme.typography.bodySmall,
@@ -102,6 +105,7 @@ fun DialogoCadastro(
                     loja.copy(
                         nome = nomeLoja.ifBlank { null }, logradouro = endereco, bairro = bairro.ifBlank { null },
                         cidade = cidade.ifBlank { null }, telefone = telefone.ifBlank { null }, whatsapp = whatsapp.ifBlank { null },
+                        horario = horario.trim().ifBlank { null },
                     ),
                 )
             }) { Text("Salvar") }

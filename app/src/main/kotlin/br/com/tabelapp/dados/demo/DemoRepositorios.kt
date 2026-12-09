@@ -368,6 +368,26 @@ class DemoPdvRepositorio(private val banco: DemoBanco) : PdvRepositorio {
 
     override suspend fun planos(): List<Plano> = planosDemo
 
+    // Demonstração: a vitrine tem um link de exemplo; estrelinha, logo e horário ficam na memória.
+    override suspend fun minhaVitrine(pdvId: String): String? =
+        banco.pdvs.firstOrNull { it.meu.id == pdvId && it.meu.status == StatusPdv.APROVADO }?.let { "demonstracao" }
+
+    override suspend fun destacarItem(precoId: String, destacar: Boolean) {
+        delay(150)
+        val i = banco.precosPdv.indexOfFirst { it.id == precoId }
+        if (i < 0) throw ErroAmigavel("Item não encontrado.")
+        banco.precosPdv[i] = banco.precosPdv[i].copy(destaque = destacar)
+    }
+
+    override suspend fun enviarLogo(pdvId: String, jpeg: ByteArray) {
+        delay(300)
+    }
+
+    override suspend fun definirHorario(lojaId: String, horario: String?) {
+        val atual = lojas(lojaId.removePrefix("loja-")).firstOrNull() ?: return
+        banco.lojasEditadas[lojaId] = atual.copy(horario = horario?.trim()?.ifEmpty { null })
+    }
+
     override suspend fun pausarItem(precoId: String, pausar: Boolean) {
         delay(150)
         val item = banco.precosPdv.firstOrNull { it.id == precoId } ?: throw ErroAmigavel("Item não encontrado.")

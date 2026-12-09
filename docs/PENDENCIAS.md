@@ -108,3 +108,10 @@
   crítica; hoje o aviso é só o flexível, que nunca obriga.
 - **Tabelinha**: usada só na arte de compartilhar (canto inferior direito). Outras telas, se quiser, depois.
 
+## Vitrine do PDV — próximas fases (09/12/2026)
+
+- **Fase 2:** lista de compras na vitrine. **Fase 3:** afiliados.
+- **Tela do Admin para trocar o slug** (hoje a função `admin_definir_slug` existe, mas só pelo SQL Editor).
+- **Prévia do link no WhatsApp** com o nome e a logo da loja: o site é estático, então hoje a prévia é a mesma
+  para todas as vitrines.
+

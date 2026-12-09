@@ -1,0 +1,11 @@
+<!-- titulo: Página não encontrada — Tabelapp | descricao: Esta página não existe no site do Tabelapp. -->
+<script>
+// Link curto da vitrine (tabelapp.github.io/App/loja/<slug>): o GitHub Pages não tem endereços
+// dinâmicos, então esta página leva para loja/?<slug>, onde a vitrine abre.
+(function () {
+  var m = location.pathname.match(/\/loja\/([a-z0-9-]{3,60})\/?$/i);
+  if (m) location.replace(location.pathname.slice(0, m.index) + '/loja/?' + m[1].toLowerCase());
+})();
+</script>
+<h1>Página não encontrada</h1>
+<p>Este endereço não existe. Volte para a <a href="index.html">página inicial do Tabelapp</a>.</p>

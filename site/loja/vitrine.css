@@ -1,0 +1,57 @@
+/* Vitrine da loja: celular primeiro (360 px), mesma paleta escura do app e do site. Tamanhos em rem: acompanham a fonte grande do sistema. */
+:root {
+  --fundo: #16171C; --topo: #283847; --cartao: #26282B; --superficie: #2A2C30;
+  --texto: #ECEDEF; --texto-2: #A9ACB1; --contorno: #3F4246; --amarelo: #FDDE03; --whatsapp: #1FA855;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
+img { max-width: 100%; height: auto; }
+a { color: var(--amarelo); }
+.marca-topo { background: var(--topo); border-bottom: 2px solid var(--amarelo); padding: 0.5rem 1rem; }
+.marca-topo a { color: var(--texto); font-weight: 800; text-decoration: none; }
+main { max-width: 40rem; margin: 0 auto; padding: 1rem 1rem 8rem; }
+.estado { color: var(--texto-2); text-align: center; margin-top: 3rem; }
+.loja { display: flex; gap: 0.875rem; align-items: center; }
+.logo { width: 4rem; height: 4rem; flex: none; border-radius: 50%; object-fit: cover; background: var(--superficie); }
+.iniciais { width: 4rem; height: 4rem; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: var(--amarelo); color: #1A1600; font-weight: 800; font-size: 1.5rem; }
+.loja h1 { font-size: 1.375rem; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+.dados { color: var(--texto-2); font-size: 0.9375rem; margin: 0.75rem 0 0; }
+.dados p { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.botao { display: inline-block; background: var(--amarelo); color: #1A1600; font-weight: 700; text-decoration: none;
+  padding: 0.75rem 1.25rem; border-radius: 1.5rem; text-align: center; }
+.botao.whatsapp { background: var(--whatsapp); color: #FFFFFF; display: block; margin-top: 0.875rem; }
+h2 { font-size: 1.125rem; margin: 1.75rem 0 0.625rem; }
+.banners { display: grid; gap: 0.75rem; }
+.banner { display: block; background: var(--cartao); border: 1px solid var(--contorno); border-radius: 0.75rem;
+  overflow: hidden; color: var(--texto); text-decoration: none; }
+.banner img { display: block; width: 100%; max-height: 14rem; object-fit: cover; }
+.banner .texto { padding: 0.625rem 0.875rem; }
+.banner strong { display: block; }
+.banner span { color: var(--texto-2); font-size: 0.875rem; }
+.itens { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.item { background: var(--cartao); border: 1px solid var(--contorno); border-radius: 0.75rem; padding: 0.75rem 0.875rem;
+  display: flex; gap: 0.75rem; justify-content: space-between; align-items: flex-start; }
+.item.oferta { border-color: var(--amarelo); }
+.item .nome { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.item .det { color: var(--texto-2); font-size: 0.8125rem; display: block; font-weight: 400; }
+.item .preco { text-align: right; flex: none; max-width: 50%; }
+.item .valor { color: var(--amarelo); font-weight: 800; font-size: 1.125rem; white-space: nowrap; }
+.item .valor small { font-size: 0.75rem; font-weight: 600; }
+.item .normal { color: var(--texto-2); text-decoration: line-through; font-size: 0.8125rem; display: block; }
+.selo { display: inline-block; border: 1px solid var(--amarelo); color: var(--amarelo); border-radius: 0.375rem;
+  font-size: 0.6875rem; font-weight: 700; padding: 0 0.375rem; }
+.busca { width: 100%; padding: 0.75rem 0.875rem; border-radius: 0.75rem; border: 1px solid var(--contorno);
+  background: var(--superficie); color: var(--texto); font-size: 1rem; margin-bottom: 0.625rem; }
+.vazio { color: var(--texto-2); font-size: 0.9375rem; }
+.rodape-fixo { position: fixed; left: 0; right: 0; bottom: 0; background: var(--topo); border-top: 2px solid var(--amarelo);
+  padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 0.375rem 0.75rem;
+  align-items: center; justify-content: center; }
+/* Celular: aviso na largura toda e o botão embaixo (com fonte grande o rodapé não cresce para os lados). */
+.rodape-fixo p { margin: 0; font-size: 0.75rem; line-height: 1.35; color: var(--texto); flex: 1 1 100%; text-align: center; }
+.rodape-fixo .botao { padding: 0.375rem 1rem; font-size: 0.8125rem; flex: none; }
+@media (min-width: 40rem) {
+  .rodape-fixo { flex-wrap: nowrap; }
+  .rodape-fixo p { flex: 1; text-align: left; }
+}

@@ -28,6 +28,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Conferir links do site
         run: python3 scripts/conferir-site.py
+      # Vitrine da loja (site/loja/): endereço do Supabase e chave PÚBLICA (a mesma que vai dentro do
+      # app), gravados a partir dos secrets do GitHub. Sem eles, a vitrine mostra "indisponível".
+      - name: Configuração pública da vitrine
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::warning::Sem SUPABASE_URL/SUPABASE_ANON_KEY: a vitrine vai mostrar 'indisponível'."
+          else
+            printf 'window.TABELAPP_SUPABASE = { url: %s, chave: %s };\n' \
+              "$(printf '%s' "$SUPABASE_URL" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')" \
+              "$(printf '%s' "$SUPABASE_ANON_KEY" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')" \
+              > site/vitrine-config.js
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

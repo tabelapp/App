@@ -585,6 +585,9 @@ private data class MeuPdvDto(
 )
 
 @Serializable
+private data class VitrineDto(val slug: String? = null)
+
+@Serializable
 private data class LojaPdvDto(
     val id: String,
     val nome: String? = null,
@@ -598,6 +601,7 @@ private data class LojaPdvDto(
     val latitude: Double? = null,
     val longitude: Double? = null,
     @SerialName("coordenadas_origem") val coordenadasOrigem: String? = null,
+    val horario: String? = null,
 )
 
 @Serializable
@@ -660,6 +664,7 @@ private data class PrecoPdvDto(
     val unidade: String? = null,
     @SerialName("a_partir_de") val aPartirDe: Boolean = false,
     val estado: String? = null,
+    val destaque: Boolean = false,
 )
 
 @Serializable
@@ -810,6 +815,7 @@ class SupabasePdvRepositorio(
                     it.id, it.nome, it.endereco, it.telefone, it.logradouro.orEmpty(), it.bairro, it.cidade, it.uf, it.whatsapp,
                     local = if (it.latitude != null && it.longitude != null) PontoGeo(it.latitude, it.longitude) else null,
                     localPeloAparelho = it.coordenadasOrigem == "aparelho",
+                    horario = it.horario,
                 )
             }
     }
@@ -960,7 +966,7 @@ class SupabasePdvRepositorio(
             put("p_loja_id", lojaId)
         }).decodeList<PrecoPdvDto>().map {
             PrecoPdv(it.id, it.lojaId, it.produto, it.precoCentavos, LocalDate.parse(it.validade), it.obs,
-                Unidade.deCodigo(it.unidade), it.aPartirDe, EstadoItem.doCodigo(it.estado))
+                Unidade.deCodigo(it.unidade), it.aPartirDe, EstadoItem.doCodigo(it.estado), it.destaque)
         }
     }
 
@@ -985,6 +991,38 @@ class SupabasePdvRepositorio(
         supabase.from("planos").select { filter { eq("ativo", true) } }.decodeList<PlanoDto>()
             .map { Plano(it.codigo, it.nome, it.limiteItens, it.precoReferenciaCentavos, it.ordem) }
             .sortedBy { it.ordem }
+    }
+
+    override suspend fun minhaVitrine(pdvId: String): String? = traduzindoErros {
+        supabase.postgrest.rpc("minha_vitrine", buildJsonObject { put("p_pdv_id", pdvId) })
+            .decodeList<VitrineDto>().firstOrNull()?.slug
+    }
+
+    override suspend fun destacarItem(precoId: String, destacar: Boolean) = traduzindoErros {
+        supabase.postgrest.rpc("pdv_destacar_item", buildJsonObject {
+            put("p_cotacao_id", precoId)
+            put("p_destacar", destacar)
+        })
+        Unit
+    }
+
+    override suspend fun enviarLogo(pdvId: String, jpeg: ByteArray) = traduzindoErros {
+        // A regra do bucket público "logos" exige a pasta do próprio PDV.
+        val caminho = "$pdvId/logo-${java.util.UUID.randomUUID()}.jpg"
+        supabase.storage.from("logos").upload(caminho, jpeg) { upsert = false }
+        supabase.postgrest.rpc("definir_logo", buildJsonObject {
+            put("p_pdv_id", pdvId)
+            put("p_caminho", caminho)
+        })
+        Unit
+    }
+
+    override suspend fun definirHorario(lojaId: String, horario: String?) = traduzindoErros {
+        supabase.postgrest.rpc("definir_horario_loja", buildJsonObject {
+            put("p_loja_id", lojaId)
+            put("p_horario", horario?.trim()?.ifEmpty { null })
+        })
+        Unit
     }
 
     override suspend fun pausarItem(precoId: String, pausar: Boolean) = traduzindoErros {
