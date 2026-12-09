@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -67,6 +68,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -306,6 +309,7 @@ private fun MenuUsuario(usuario: Usuario, container: AppContainer, aoSair: () ->
     var minhasNotas by remember { mutableStateOf(false) }
     var minhaConta by remember { mutableStateOf(false) }
     var documento by remember { mutableStateOf<DocumentoLegal?>(null) }
+    var sonsDoApp by remember { mutableStateOf(container.preferencias.sonsDoApp) }
     val contexto = LocalContext.current
     if (quemSomos) QuemSomos(aoFechar = { quemSomos = false })
     if (comoUsar) TelaComoUsar(aoFechar = { comoUsar = false })
@@ -327,6 +331,13 @@ private fun MenuUsuario(usuario: Usuario, container: AppContainer, aoSair: () ->
             DropdownMenuItem(text = { Text(stringResource(R.string.menu_minhas_notas)) }, onClick = { aberto = false; minhasNotas = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.menu_como_usar)) }, onClick = { aberto = false; comoUsar = true })
             DropdownMenuItem(text = { Text("Quem somos") }, onClick = { aberto = false; quemSomos = true })
+            // Som de caixa registradora ao lançar a nota (a escolha fica guardada no celular).
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_sons_do_app)) },
+                onClick = { sonsDoApp = !sonsDoApp; container.preferencias.sonsDoApp = sonsDoApp },
+                trailingIcon = { Switch(checked = sonsDoApp, onCheckedChange = null) },
+                modifier = Modifier.semantics { stateDescription = if (sonsDoApp) "Ligado" else "Desligado" },
+            )
             DropdownMenuItem(
                 text = { Text("Fale conosco (WhatsApp)") },
                 onClick = {

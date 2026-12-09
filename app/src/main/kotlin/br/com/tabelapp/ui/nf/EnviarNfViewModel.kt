@@ -10,12 +10,15 @@ import br.com.tabelapp.core.ItemNota
 import br.com.tabelapp.core.LeitorNfce
 import br.com.tabelapp.core.LojaResumo
 import br.com.tabelapp.core.NotaLida
+import br.com.tabelapp.core.NotasLocais
 import br.com.tabelapp.core.RascunhoNf
 import br.com.tabelapp.core.TipoErro
 import br.com.tabelapp.dados.ErroAmigavel
 import br.com.tabelapp.dados.NotaFiscalRepositorio
+import br.com.tabelapp.dados.NotasLocaisRepositorio
 import br.com.tabelapp.erros.Erros
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +51,10 @@ data class EstadoNf(
     val pdvEndereco: String = "",
     val itens: List<ItemNota> = emptyList(),
     val dataNf: LocalDate = LocalDate.now(),
+    /** Hora da emissão e totais da nota: só para Minhas Notas (ficam no celular). */
+    val horaNf: LocalTime? = null,
+    val valorPagoCentavos: Long? = null,
+    val descontoCentavos: Long? = null,
     val erros: List<String> = emptyList(),
     val erroInicio: String? = null,
     /** Erro no início com tela própria (câmera negada, nota incompatível). */
@@ -108,6 +115,10 @@ class EnviarNfViewModel(
     private val repositorio: NotaFiscalRepositorio,
     /** Consulta pública do CNPJ (nome fantasia e endereço do vendedor). */
     private val consultarCnpj: suspend (String) -> DadosReceita?,
+    /** Minhas Notas: a nota completa fica guardada só no celular. */
+    private val notasLocais: NotasLocaisRepositorio,
+    /** Nota lançada e guardada pela primeira vez: som de caixa registradora + vibração. */
+    private val aoNotaGravada: () -> Unit = {},
 ) : ViewModel() {
 
     private val _estado = MutableStateFlow(EstadoNf())
@@ -171,7 +182,7 @@ class EnviarNfViewModel(
             _estado.update { it.copy(erroInicio = erro, erroInicioTipo = null) }
             return
         }
-        iniciarLeitura(url, chave, modoManual = true)
+        iniciarSeNova(url, chave, modoManual = true)
     }
 
     fun alterarChaveManual(texto: String) =
@@ -198,7 +209,25 @@ class EnviarNfViewModel(
             return
         }
         qrGuardado = url to chave
-        iniciarLeitura(url, chave, modoManual = false)
+        iniciarSeNova(url, chave, modoManual = false)
+    }
+
+    /** Nota que já está em Minhas Notas: avisa e não abre a Sefaz (não duplica, não toca o som). */
+    private fun iniciarSeNova(url: String, chave: ChaveAcessoNfe, modoManual: Boolean) {
+        viewModelScope.launch {
+            val repetida = try {
+                notasLocais.existe(chave.digitos)
+            } catch (ex: Exception) {
+                Erros.registrar("minhas notas", "falha ao consultar o banco local", ex)
+                false
+            }
+            if (repetida) {
+                qrGuardado = null
+                _estado.update { it.copy(erroInicioTipo = null, erroInicio = NotasLocais.MENSAGEM_REPETIDA) }
+            } else {
+                iniciarLeitura(url, chave, modoManual)
+            }
+        }
     }
 
     private fun iniciarLeitura(url: String, chave: ChaveAcessoNfe, modoManual: Boolean) {
@@ -241,6 +270,9 @@ class EnviarNfViewModel(
                 razaoSocialNota = nota.emitenteNome.orEmpty(),
                 enderecoNota = nota.emitenteEndereco.orEmpty(),
                 dataNf = nota.dataEmissao ?: e.dataNf,
+                horaNf = nota.horaEmissao,
+                valorPagoCentavos = nota.valorPagoCentavos,
+                descontoCentavos = nota.descontoCentavos,
             ).comNomeEEndereco()
             base.copy(etapa = EtapaNf.CONFIRMACAO, erros = errosDe(base))
         }
@@ -324,9 +356,12 @@ class EnviarNfViewModel(
                         null
                     }
                 }
+                // Preços na base comum: agora a nota completa vai para Minhas Notas (só no celular).
+                val gravada = guardarNoCelular(e)
                 _estado.update {
                     it.copy(enviando = false, etapa = EtapaNf.ENVIADO, itensEnviados = n, resultadoSugestao = sugestao)
                 }
+                if (gravada) aoNotaGravada()
             } catch (ex: ErroAmigavel) {
                 // Nada do que foi lido se perde: a tela continua com a nota, pronta para tentar de novo.
                 _estado.update {
@@ -338,6 +373,28 @@ class EnviarNfViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Guarda a nota completa no banco local. Uma falha aqui não desfaz o envio dos preços
+     * (que já deu certo): só fica registrada no log. @return true se foi guardada agora.
+     */
+    private suspend fun guardarNoCelular(e: EstadoNf): Boolean = try {
+        val nome = e.lojas.firstOrNull { it.lojaId == e.lojaId }?.titulo ?: e.pdvNome
+        notasLocais.gravar(
+            NotasLocais.montar(
+                chaveAcesso = e.chave,
+                lojaNome = nome.ifBlank { e.razaoSocialNota },
+                lojaEndereco = e.lojas.firstOrNull { it.lojaId == e.lojaId }?.endereco ?: e.pdvEndereco,
+                dataHora = e.dataNf.atTime(e.horaNf ?: LocalTime.MIDNIGHT),
+                itens = e.itens,
+                valorPagoCentavos = e.valorPagoCentavos,
+                descontoCentavos = e.descontoCentavos,
+            ),
+        )
+    } catch (ex: Exception) {
+        Erros.registrar("minhas notas", "falha ao guardar a nota no celular", ex)
+        false
     }
 
     fun novaNota() {

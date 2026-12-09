@@ -5,6 +5,8 @@
     <!-- Mostrar onde o usuário está no mapa e a distância até o PDV. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Vibração curta (50 ms) quando a nota é lançada (Minhas Notas). Permissão normal, sem pedido. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- allowBackup=false: a sessão de login não vai para o backup na nuvem (segurança e LGPD).
          dataExtractionRules (Android 12+): também não vai na transferência direta entre celulares. -->

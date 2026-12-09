@@ -8,11 +8,14 @@ import br.com.tabelapp.dados.CotacoesRepositorio
 import br.com.tabelapp.dados.Geocodificador
 import br.com.tabelapp.dados.Imagens
 import br.com.tabelapp.dados.LeitorTexto
+import br.com.tabelapp.dados.BancoNotasLocais
 import br.com.tabelapp.dados.ListasRepositorio
 import br.com.tabelapp.dados.Localizacao
 import br.com.tabelapp.dados.NotaFiscalRepositorio
+import br.com.tabelapp.dados.NotasLocaisRepositorio
 import br.com.tabelapp.dados.PdvRepositorio
 import br.com.tabelapp.dados.Preferencias
+import br.com.tabelapp.dados.SomConfirmacao
 import br.com.tabelapp.dados.demo.DemoAuthRepositorio
 import br.com.tabelapp.dados.demo.DemoBanco
 import br.com.tabelapp.dados.demo.DemoCotacoesRepositorio
@@ -53,6 +56,10 @@ class AppContainer(contexto: Context) {
     /** Aviso de versão nova pela Play Store (desligado no modo demonstração). */
     val atualizacao = AtualizacaoApp(contexto, preferencias, ativo = !modoDemo)
     val leitorTexto = LeitorTexto(imagens)
+    /** Minhas Notas: notas completas guardadas só no celular (também no modo demonstração). */
+    val notasLocais: NotasLocaisRepositorio = BancoNotasLocais(contexto)
+    /** Caixa registradora + vibração quando a nota é lançada. */
+    val somConfirmacao = SomConfirmacao(contexto, preferencias)
 
     val auth: AuthRepositorio
     val cotacoes: CotacoesRepositorio

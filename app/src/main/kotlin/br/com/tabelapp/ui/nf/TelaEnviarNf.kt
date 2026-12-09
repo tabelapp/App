@@ -97,7 +97,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun TelaEnviarNf(container: AppContainer, usuario: Usuario, aoVerNaBusca: () -> Unit, pedidoCamera: Long = 0L) {
     val vm: EnviarNfViewModel = viewModel(key = "nf-${usuario.id}") {
-        EnviarNfViewModel(container.notasFiscais, container.pdvs::consultarCnpj)
+        EnviarNfViewModel(
+            container.notasFiscais, container.pdvs::consultarCnpj,
+            notasLocais = container.notasLocais, aoNotaGravada = container.somConfirmacao::tocar,
+        )
     }
     val estado by vm.estado.collectAsStateWithLifecycle()
     val contexto = LocalContext.current

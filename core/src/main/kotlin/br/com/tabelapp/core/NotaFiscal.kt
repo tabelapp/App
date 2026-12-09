@@ -1,6 +1,8 @@
 package br.com.tabelapp.core
 
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlin.math.roundToLong
@@ -16,6 +18,8 @@ data class ItemNota(
     val unidade: String? = null,
     /** Marcado por quem envia: item vendido dentro de um combo (valor pode ser rateado). */
     val parteDeCombo: Boolean = false,
+    /** Valor total da linha como está na nota ("Vl. Total"), se a página mostrar. Fica só no celular. */
+    val totalCentavos: Long? = null,
 )
 
 /** O que foi possível ler da página de consulta da NFC-e na Sefaz. */
@@ -26,7 +30,15 @@ data class NotaLida(
     val itens: List<ItemNota>,
     /** Data de emissão da nota (= data da compra), se a página mostrar. */
     val dataEmissao: LocalDate? = null,
-)
+    /** Hora da emissão, se a página mostrar (só para Minhas Notas, no celular). */
+    val horaEmissao: LocalTime? = null,
+    /** "Valor a pagar" da nota, se a página mostrar. */
+    val valorPagoCentavos: Long? = null,
+    /** "Descontos" da nota, se a página mostrar. */
+    val descontoCentavos: Long? = null,
+) {
+    val dataHoraEmissao: LocalDateTime? get() = dataEmissao?.let { d -> horaEmissao?.let { d.atTime(it) } ?: d.atStartOfDay() }
+}
 
 /**
  * Lê a página pública de consulta da NFC-e (a que abre pelo QR Code do cupom).
@@ -57,6 +69,9 @@ object LeitorNfce {
             emitenteEndereco = lerEndereco(doc),
             itens = itens,
             dataEmissao = lerDataEmissao(doc),
+            horaEmissao = lerHoraEmissao(doc),
+            valorPagoCentavos = lerTotal(doc, "valor a pagar"),
+            descontoCentavos = lerTotal(doc, "desconto"),
         )
     }
 
@@ -100,6 +115,17 @@ object LeitorNfce {
             }
         }
 
+    private val horaEmissaoRegex = Regex("""Emiss[aã]o:?\s*\d{2}/\d{2}/\d{4}\s+(\d{2}:\d{2}(?::\d{2})?)""", RegexOption.IGNORE_CASE)
+
+    private fun lerHoraEmissao(doc: Document): LocalTime? =
+        horaEmissaoRegex.find(doc.text())?.groupValues?.get(1)?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+
+    /** Linha do bloco de totais (`#totalNota`) cujo rótulo começa com [rotulo] ("Valor a pagar R$:"). */
+    private fun lerTotal(doc: Document, rotulo: String): Long? =
+        doc.select("#totalNota div").asSequence()
+            .firstOrNull { it.selectFirst("label")?.text()?.trim()?.startsWith(rotulo, ignoreCase = true) == true }
+            ?.selectFirst(".totalNumb")?.text()?.let(::centavos)
+
     private fun lerItens(doc: Document): List<ItemNota> {
         val linhas = doc.select("#tabResult tr").ifEmpty { doc.select("tr[id^=Item]") }
         return linhas.mapNotNull { linha ->
@@ -118,6 +144,7 @@ object LeitorNfce {
                 precoCentavos = preco,
                 quantidade = quantidade,
                 unidade = linha.valorDe(".RUN")?.limpo()?.takeIf { it.isNotEmpty() },
+                totalCentavos = total,
             )
         }
     }

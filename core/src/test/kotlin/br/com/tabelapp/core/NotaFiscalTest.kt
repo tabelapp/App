@@ -18,13 +18,16 @@ class NotaFiscalTest {
         assertEquals(java.time.LocalDate.parse("2026-09-22"), nota.dataEmissao)
         assertEquals(
             listOf(
-                ItemNota("ARROZ BRANCO TIPO 1 5KG", 2349, 2.0, "UN"),
-                ItemNota("BANANA PRATA KG", 699, 1.235, "KG"),
+                ItemNota("ARROZ BRANCO TIPO 1 5KG", 2349, 2.0, "UN", totalCentavos = 4698),
+                ItemNota("BANANA PRATA KG", 699, 1.235, "KG", totalCentavos = 863),
                 // Sem valor unitário na página: total / quantidade (47,88 / 12).
-                ItemNota("CERVEJA PILSEN LATA 350ML", 399, 12.0, "UN"),
+                ItemNota("CERVEJA PILSEN LATA 350ML", 399, 12.0, "UN", totalCentavos = 4788),
             ),
             nota.itens,
         )
+        assertEquals(java.time.LocalDateTime.parse("2026-09-22T10:11:12"), nota.dataHoraEmissao)
+        assertEquals(10000L, nota.valorPagoCentavos)
+        assertEquals(349L, nota.descontoCentavos)
     }
 
     @Test fun `pagina sem itens (carregando, captcha, erro) retorna null`() {

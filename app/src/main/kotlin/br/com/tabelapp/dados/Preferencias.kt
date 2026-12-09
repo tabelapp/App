@@ -26,9 +26,15 @@ class Preferencias(contexto: Context) {
         get() = prefs.getString(CHAVE_ATUALIZACAO, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         set(valor) = prefs.edit { if (valor == null) remove(CHAVE_ATUALIZACAO) else putString(CHAVE_ATUALIZACAO, valor.toString()) }
 
+    /** "Sons do app" no menu (⋮): som da caixa registradora ao lançar a nota. Ligado por padrão. */
+    var sonsDoApp: Boolean
+        get() = prefs.getBoolean(CHAVE_SONS, true)
+        set(valor) = prefs.edit { putBoolean(CHAVE_SONS, valor) }
+
     private companion object {
         const val CHAVE_DISCLAIMER = "disclaimer_aceito_v1"
         const val CHAVE_ACEITE = "aceite_termos_pendente"
         const val CHAVE_ATUALIZACAO = "atualizacao_dispensada_em"
+        const val CHAVE_SONS = "sons_do_app"
     }
 }
