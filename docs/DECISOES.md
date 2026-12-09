@@ -519,3 +519,28 @@ Decisão do fundador, por causa da política de pagamentos da Google Play:
 - Manifest: `android.hardware.screen.portrait` como não obrigatório (o app não some da Play em aparelhos sem
   modo retrato).
 
+
+## Vitrine — Fase 2: lista e pré-venda pelo WhatsApp (versão 1.0.6, 10/12/2026)
+
+- **Onde:** na vitrine do site (`loja/?<slug>`) e na tela da loja do app. O cliente toca em "Adicionar", ajusta
+  com − e +, vê a barra "N itens · Total estimado" e abre "Meu pedido".
+- **Envio:** "Enviar pedido para a loja" abre o WhatsApp **do próprio cliente** (`https://wa.me/55DDDNUMERO?text=...`)
+  com a mensagem pronta para o número da loja. O cliente confere e envia. **O Tabelapp não envia nada sozinho e
+  nada do pedido vai para o banco.**
+- **Mensagem** (igual no site e no app; regra em `core/PedidoWhatsApp.kt` e repetida em `site/loja/vitrine.js`):
+  "Olá! Montei este pedido pelo Tabelapp:", uma linha por item ("2x Arroz 5kg - R$ 19,98"; por kg:
+  "2x Picanha (kg) - R$ 119,80"), "Total estimado: R$ X" e "Preços do Tabelapp, sujeitos a confirmação. Podemos
+  combinar entrega/pagamento?". Item "a partir de" entra com o preço mostrado; preço "no app" da loja entra com o preço normal (quando existe),
+  porque quem pede pelo WhatsApp não usa o app da loja.
+- **Lista só no aparelho:** no site, `localStorage` do navegador; no app, preferências locais (`PedidoLocal`).
+  Uma lista por loja, sem login. Ao voltar, cada item pega o preço de hoje e o que saiu da tabela sai da lista.
+  Limites: 99 por item e 100 itens. A "Lista de compras" do app continua separada e igual.
+- **Total é estimativa:** "O total é só uma estimativa. A loja confirma os preços." na tela e "sujeitos a
+  confirmação" na mensagem.
+- **Interruptor de plano** (`configuracao_app`, chave `pedido_whatsapp`): `"todos"` (valor inicial, liberado para
+  todos), `"pagos"` (plano efetivo diferente de grátis; o período de parceiro fundador conta como pago) ou
+  `"nenhum"`. Para mudar, uma linha no SQL Editor, sem nova versão do app:
+  `update public.configuracao_app set valor = '"pagos"' where chave = 'pedido_whatsapp';`
+- **Banco:** só o interruptor e as funções `vitrine_pedido_liberado(slug)` (site) e `pedido_liberado(loja)` (app),
+  que respondem sim ou não. Nenhuma função existente mudou (o app 1.0.5 segue igual), nenhuma tabela nova.
+  Sem pedido liberado, ou loja sem WhatsApp, a vitrine fica como na Fase 1.

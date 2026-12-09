@@ -63,10 +63,14 @@ import br.com.tabelapp.R
 import br.com.tabelapp.core.Banner
 import br.com.tabelapp.core.CompartilharLoja
 import br.com.tabelapp.core.ItemLoja
+import br.com.tabelapp.core.ItemPedido
+import br.com.tabelapp.core.PedidoWhatsApp
 import br.com.tabelapp.core.Mensagens
 import br.com.tabelapp.core.PaginaLoja
 import br.com.tabelapp.dados.CotacoesRepositorio
 import br.com.tabelapp.dados.ErroAmigavel
+import br.com.tabelapp.dados.GuardaPedido
+import br.com.tabelapp.dados.PedidoLocal
 import br.com.tabelapp.ui.busca.BannerPatrocinado
 import br.com.tabelapp.ui.busca.FolhaDenunciarBanner
 import br.com.tabelapp.ui.busca.SeloNoApp
@@ -91,10 +95,24 @@ data class EstadoLoja(
     val busca: String = "",
     val buscando: Boolean = false,
     val erro: String? = null,
+    /** Pedido pelo WhatsApp: liberado pelo interruptor de plano e a loja tem WhatsApp. */
+    val pedidoAtivo: Boolean = false,
+    /** A lista do pedido (guardada só no aparelho). */
+    val pedido: List<ItemPedido> = emptyList(),
 )
 
+/** No pedido, o preço "no app" da loja vale o preço normal (quando existe): quem compra pelo WhatsApp não usa o app da loja. */
+fun ItemLoja.paraPedido(): ItemPedido {
+    val normal = precoNormalCentavos?.takeIf { precoApp && it > precoCentavos }
+    return ItemPedido(produto, normal ?: precoCentavos, 1, unidade)
+}
+
 /** "Página da loja": dados públicos, banners e a tabela oficial (só itens ativos e válidos). */
-class LojaViewModel(private val repositorio: CotacoesRepositorio, private val lojaId: String) : ViewModel() {
+class LojaViewModel(
+    private val repositorio: CotacoesRepositorio,
+    private val lojaId: String,
+    private val guarda: GuardaPedido,
+) : ViewModel() {
     private val _estado = MutableStateFlow(EstadoLoja())
     val estado: StateFlow<EstadoLoja> = _estado.asStateFlow()
     private val bannersVistos = mutableSetOf<String>()
@@ -112,7 +130,15 @@ class LojaViewModel(private val repositorio: CotacoesRepositorio, private val lo
                 val itens = if (loja != null) repositorio.precosDaLoja(lojaId, null) else emptyList()
                 val banners = if (loja != null) runCatching { repositorio.bannersDaLoja(loja.pdvId) }.getOrDefault(emptyList())
                     else emptyList()
-                _estado.update { it.copy(carregando = false, loja = loja, itens = itens, banners = banners) }
+                // Interruptor de plano; se a consulta falhar, a loja abre sem o pedido.
+                val ativo = loja != null && PedidoWhatsApp.numero(loja.telefone) != null && itens.isNotEmpty() &&
+                    runCatching { repositorio.pedidoLiberado(lojaId) }.getOrDefault(false)
+                // Volta a lista guardada com o preço de hoje; o que saiu da tabela sai da lista.
+                val pedido = if (ativo) PedidoWhatsApp.atualizar(guarda.ler(lojaId), itens.map { it.paraPedido() })
+                    .also { guarda.gravar(lojaId, it) } else emptyList()
+                _estado.update {
+                    it.copy(carregando = false, loja = loja, itens = itens, banners = banners, pedidoAtivo = ativo, pedido = pedido)
+                }
             } catch (e: ErroAmigavel) {
                 _estado.update { it.copy(carregando = false, erro = e.message) }
             }
@@ -142,6 +168,18 @@ class LojaViewModel(private val repositorio: CotacoesRepositorio, private val lo
         }
     }
 
+    /** + / − no pedido (0 tira da lista). */
+    fun alterarPedido(item: ItemPedido, delta: Int) {
+        val nova = PedidoWhatsApp.alterar(_estado.value.pedido, item, delta)
+        guarda.gravar(lojaId, nova)
+        _estado.update { it.copy(pedido = nova) }
+    }
+
+    fun limparPedido() {
+        guarda.gravar(lojaId, emptyList())
+        _estado.update { it.copy(pedido = emptyList()) }
+    }
+
     fun bannerExibido(banner: Banner) {
         if (!bannersVistos.add(banner.id)) return
         viewModelScope.launch { repositorio.registrarVisualizacao(banner.id) }
@@ -153,12 +191,15 @@ class LojaViewModel(private val repositorio: CotacoesRepositorio, private val lo
 /** Página pública da loja, em tela cheia (aberta ao tocar no nome do comércio na busca). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TelaLoja(repositorio: CotacoesRepositorio, lojaId: String, aoFechar: () -> Unit) {
-    val vm: LojaViewModel = viewModel(key = "loja-$lojaId") { LojaViewModel(repositorio, lojaId) }
-    val estado by vm.estado.collectAsStateWithLifecycle()
+fun TelaLoja(repositorio: CotacoesRepositorio, lojaId: String, aoFechar: () -> Unit, guarda: GuardaPedido? = null) {
     val contexto = LocalContext.current
+    val vm: LojaViewModel = viewModel(key = "loja-$lojaId") {
+        LojaViewModel(repositorio, lojaId, guarda ?: PedidoLocal(contexto.applicationContext))
+    }
+    val estado by vm.estado.collectAsStateWithLifecycle()
     val foco = LocalFocusManager.current
     var denunciando by remember { mutableStateOf<Banner?>(null) }
+    var vendoPedido by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = aoFechar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -184,6 +225,11 @@ fun TelaLoja(repositorio: CotacoesRepositorio, lojaId: String, aoFechar: () -> U
                         },
                         colors = coresBarraTopo(),
                     )
+                },
+                bottomBar = {
+                    if (estado.pedidoAtivo && estado.pedido.isNotEmpty()) {
+                        BarraPedido(estado.pedido, aoVer = { vendoPedido = true })
+                    }
                 },
             ) { margens ->
                 val loja = estado.loja
@@ -247,7 +293,13 @@ fun TelaLoja(repositorio: CotacoesRepositorio, lojaId: String, aoFechar: () -> U
                                 )
                             }
                         }
-                        items(estado.itens, key = { it.id }) { item -> LinhaItem(item) }
+                        items(estado.itens, key = { it.id }) { item ->
+                            LinhaItem(
+                                item,
+                                quantidade = if (estado.pedidoAtivo) PedidoWhatsApp.quantidade(estado.pedido, item.produto) else null,
+                                aoAlterar = { delta -> vm.alterarPedido(item.paraPedido(), delta) },
+                            )
+                        }
                         item {
                             Text(stringResource(R.string.loja_aviso), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
@@ -256,6 +308,19 @@ fun TelaLoja(repositorio: CotacoesRepositorio, lojaId: String, aoFechar: () -> U
                 }
             }
         }
+    }
+
+    val lojaAtual = estado.loja
+    if (vendoPedido && lojaAtual != null) {
+        DialogoPedido(
+            pedido = estado.pedido,
+            aoAlterar = vm::alterarPedido,
+            aoEnviar = {
+                WhatsApp.abrirConversa(contexto, lojaAtual.telefone.orEmpty(), PedidoWhatsApp.mensagem(estado.pedido))
+            },
+            aoLimpar = { vm.limparPedido(); vendoPedido = false },
+            aoFechar = { vendoPedido = false },
+        )
     }
 
     denunciando?.let { b ->
@@ -315,9 +380,9 @@ private fun Cabecalho(loja: PaginaLoja, aoCompartilhar: () -> Unit) {
     }
 }
 
-/** Uma linha da tabela da loja: produto, preço em branco, validade e OBS. */
+/** Uma linha da tabela da loja: produto, preço em branco, validade e OBS. [quantidade] null = sem pedido. */
 @Composable
-private fun LinhaItem(item: ItemLoja) {
+internal fun LinhaItem(item: ItemLoja, quantidade: Int? = null, aoAlterar: (Int) -> Unit = {}) {
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = CoresTabelapp.Cartao, contentColor = CoresTabelapp.TextoPrincipal),
@@ -347,6 +412,11 @@ private fun LinhaItem(item: ItemLoja) {
             Text(item.validadeTexto, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             item.obs?.let {
                 Text("OBS: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (quantidade != null) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+                    ControleQuantidade(item.produto, quantidade, aoAlterar)
+                }
             }
         }
     }

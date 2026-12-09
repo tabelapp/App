@@ -202,6 +202,9 @@ class DemoCotacoesRepositorio(private val banco: DemoBanco) : CotacoesRepositori
         return variacoes.mapIndexed { i, mais -> PontoPreco(hoje.minusWeeks((variacoes.size - 1 - i).toLong()), c.precoCentavos + mais, c.precoApp) }
     }
 
+    /** Demonstração: liberado para todos (como o valor inicial do interruptor). */
+    override suspend fun pedidoLiberado(lojaId: String): Boolean = true
+
     override suspend fun bannersDaLoja(pdvId: String): List<Banner> {
         val nome = precosDemo().firstOrNull { it.pdvId == pdvId }?.pdvNome ?: return emptyList()
         return banners(null, null).filter { it.pdvNome == nome }
