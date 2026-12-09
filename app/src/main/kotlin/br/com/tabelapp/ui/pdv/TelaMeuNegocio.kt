@@ -408,13 +408,8 @@ private fun Situacao(pdvs: List<MeuPdv>, vm: MeuNegocioViewModel, modoDemo: Bool
                                 )
                             }
                         }
-                        StatusPdv.APROVADO -> {
-                            Aviso(Icons.Default.CheckCircle, MaterialTheme.colorScheme.primary, "Cadastro aprovado")
-                            Text(
-                                "Em breve, aqui: sua tabela de preços, importação de planilha e promoções.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        // Loja aprovada abre direto no painel (PainelPdv), nunca nesta tela.
+                        StatusPdv.APROVADO -> Unit
                         StatusPdv.REJEITADO -> {
                             Aviso(Icons.Default.Warning, MaterialTheme.colorScheme.error, "Cadastro não aprovado")
                             pdv.motivoRejeicao?.let { Text("Motivo: $it") }

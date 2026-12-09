@@ -11,7 +11,7 @@ regras do app em Kotlin testadas, e o app Android com login/cadastro e a tela de
 | Parte | Situação |
 |---|---|
 | Banco de dados (todas as tabelas da seção 7) | ✅ pronto e testado |
-| Regras no banco: limite por tamanho do catálogo (planos grátis/essencial/loja/mercado), teste grátis de 30 dias, modo rede/varejo, validades (PDV 30 dias, NF 7 dias a partir da data da nota, encarte), NF com vários itens, encarte de usuário (suspenso), promoções, Pix confirmado | ✅ pronto e testado (falta a tela no app) |
+| Regras no banco: limite por tamanho do catálogo (planos grátis/essencial/loja/mercado), teste grátis de 30 dias, modo rede/varejo, validades (PDV 30 dias, NF 7 dias a partir da data da nota, encarte), NF com vários itens, promoções, Pix confirmado pelo Admin | ✅ pronto e testado |
 | Login por e-mail e Google, cadastro CPF/CNPJ | ✅ no app |
 | Cores e ícone da logomarca (amarelo, vermelho, lupa com cifrão) | ✅ no app |
 | Tela de busca: últimos preços, busca, 5 ordenações, destaque do mais barato, regra do OBS, PDV clicável, pop-up de aviso | ✅ no app |
@@ -22,11 +22,13 @@ regras do app em Kotlin testadas, e o app Android com login/cadastro e a tela de
 | Histórico permanente de preços (nada se apaga; a busca mostra só os válidos) | ✅ no banco |
 | Banner patrocinado na busca, card de preço novo e envio do card pelo WhatsApp | ✅ no app |
 | Login: ver senha e "Esqueci a senha" (código por e-mail) | ✅ no app |
-| Envio de encarte pelo usuário | ⏸️ suspenso (decisão do fundador: a leitura automática deixava o envio vulnerável). Aba fora do app e função bloqueada no banco; código de leitura guardado no `core` |
+| Envio de encarte pelo app | ❌ fora do app (decisão do fundador: a leitura automática deixava o envio vulnerável). Os encartes são lançados por fora, pelo Admin; os preços de encarte já lançados continuam na busca. Função de envio bloqueada no banco; código de leitura guardado no `core` |
 | Cadastro do PDV (conta CNPJ): consulta do CNPJ na Receita, foto do alvará conferida pelo app, análise do Admin | ✅ no app (aba "Meu negócio") |
 | Admin: fila de cadastros de PDV (ver alvará, aprovar, rejeitar com motivo) | ✅ no app (aba "Admin") |
 | Área do PDV aprovado: tabela de preços (incluir, editar, excluir, validade, OBS) e limite do catálogo / planos | ✅ no app |
-| Área do PDV: planilha, várias lojas, promoções, Pix | ⏳ banco pronto, falta a tela e o provedor de Pix |
+| Área do PDV: planilha (.xlsx/.csv com prévia), várias lojas (um CNPJ por loja) e modo rede | ✅ no app |
+| Área do PDV: banners ("Seus banners") | ✅ edição no app; a contratação é combinada pelo WhatsApp e o Admin confirma |
+| Pix automático para os banners | ⏳ falta escolher o provedor (Mercado Pago ou Efí) |
 
 ## Como o projeto está organizado
 
