@@ -110,7 +110,8 @@
 
 ## Vitrine do PDV — próximas fases (09/12/2026)
 
-- **Fase 2:** lista de compras na vitrine. **Fase 3:** afiliados.
+- **Fase 2 (lista e pré-venda pelo WhatsApp):** feita na 1.0.6. **Fase 3:** afiliados.
+- **Decidir o interruptor do pedido pelo WhatsApp** (`pedido_whatsapp`): hoje liberado para todos.
 - **Tela do Admin para trocar o slug** (hoje a função `admin_definir_slug` existe, mas só pelo SQL Editor).
 - **Prévia do link no WhatsApp** com o nome e a logo da loja: o site é estático, então hoje a prévia é a mesma
   para todas as vitrines.
