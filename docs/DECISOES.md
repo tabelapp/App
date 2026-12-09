@@ -506,7 +506,7 @@ Decisão do fundador, por causa da política de pagamentos da Google Play:
 - **Segurança extra:** saiu a permissão de leitura que sobrava para a chave anônima em `historico_precos`,
   `nomes_pdv` e `sugestoes_nome_pdv` (o RLS já devolvia zero linhas).
 
-## Versão 1.0.5 (17/11/2026)
+## Versão 1.0.5 (09/12/2026)
 
 - **Ícone de origem do preço no card** (Buscar e "Últimos preços lançados"): círculo de 40 dp, cinza neutro
   (branco translúcido sobre o card), ícone de 22 dp em cinza claro, no canto inferior direito e centralizado na
