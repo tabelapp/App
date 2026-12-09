@@ -1931,4 +1931,96 @@ do $$ begin
   assert to_regprocedure('public.admin_lojas_encarte()') is null;
 end $$;
 
+\echo '== Vitrine pública do PDV: só campos públicos, só da loja do link, chave anônima só pelas funções'
+reset role;
+-- Os PDVs do seed nasceram antes da migração: gera o slug como a migração faz.
+update public.pdvs set slug = public._gerar_slug(id) where slug is null and status = 'aprovado' and tipo = 'loja';
+-- Nome repetido ganha "-2"; nome curto ganha "-loja".
+insert into public.pdvs (id, dono_id, cnpj, nome_fantasia, modo_rede, status)
+values ('10000000-0000-4000-d000-000000000001', '00000000-0000-4000-a000-000000000002', '12345678000195',
+        'Mercado Quitandinha', false, 'aprovado'),
+       ('10000000-0000-4000-d000-000000000002', '00000000-0000-4000-a000-000000000002', '12345678000276',
+        'Zé', false, 'aprovado');
+update public.pdvs set slug = public._gerar_slug(id) where id in ('10000000-0000-4000-d000-000000000001', '10000000-0000-4000-d000-000000000002');
+do $$ begin
+  assert (select slug from public.pdvs where cnpj = '22222222000191') = 'mercado-quitandinha';
+  assert (select slug from public.pdvs where id = '10000000-0000-4000-d000-000000000001') = 'mercado-quitandinha-2';
+  assert (select slug from public.pdvs where id = '10000000-0000-4000-d000-000000000002') = 'ze-loja';
+  assert public._slug_base('Mercado São João & Filhos') = 'mercado-sao-joao-filhos';
+end $$;
+delete from public.pdvs where id in ('10000000-0000-4000-d000-000000000001', '10000000-0000-4000-d000-000000000002');
+-- Preços da Quitandinha: um da loja (aparece), um pausado (não), uma NF de usuário (não).
+insert into public.cotacoes (loja_id, produto, preco_centavos, validade, fonte, pausado)
+values ('20000000-0000-4000-a000-000000000003', 'Vitrine Arroz Teste 5kg', 2290, public.hoje() + 5, 'pdv_manual', false),
+       ('20000000-0000-4000-a000-000000000003', 'Vitrine Pausado Teste', 990, public.hoje() + 5, 'pdv_manual', true);
+update public.lojas set horario = 'Seg a sáb, 8h às 20h', whatsapp = '(24) 99999-0003' where id = '20000000-0000-4000-a000-000000000003';
+
+set role anon;
+do $$ begin
+  assert (select nome = 'Mercado Quitandinha' and horario = 'Seg a sáb, 8h às 20h' and whatsapp = '24999990003'
+          and endereco like 'Avenida Joaquim Rolla, 300%' from public.vitrine_loja('Mercado-Quitandinha '));
+  assert (select count(*) from public.vitrine_precos('mercado-quitandinha') where produto = 'Vitrine Arroz Teste 5kg') = 1;
+  assert (select count(*) from public.vitrine_precos('mercado-quitandinha') where produto = 'Vitrine Pausado Teste') = 0;
+  assert (select count(*) from public.vitrine_precos('mercado-quitandinha', 'arroz vitrine')) = 1;
+  assert (select count(*) from public.vitrine_precos('mercado-quitandinha', 'feijao inexistente')) = 0;
+  -- Preço de nota fiscal enviado por usuário nunca vai para a vitrine.
+  assert not exists (select 1 from public.vitrine_precos('mercado-quitandinha') where produto = 'Café 500g');
+  assert (select count(*) from public.vitrine_loja('nao-existe')) = 0;
+  perform * from public.vitrine_destaques('mercado-quitandinha');
+end $$;
+-- A chave anônima não lê tabela nenhuma direto, nem as funções de dono/Admin.
+select pg_temp.espera_erro($q$select * from public.pdvs$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.lojas$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.cotacoes$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.historico_precos$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.nomes_pdv$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.minha_vitrine('10000000-0000-4000-a000-000000000002')$q$, 'permission denied');
+select pg_temp.espera_erro($q$select public.admin_definir_slug('10000000-0000-4000-a000-000000000002', 'xyz-abc')$q$, 'permission denied');
+select pg_temp.espera_erro($q$select public.definir_horario_loja('20000000-0000-4000-a000-000000000003', 'x')$q$, 'permission denied');
+reset role;
+do $$ begin
+  -- O que a vitrine devolve: nada de CNPJ, razão social, dono, alvará, plano ou dados da Receita.
+  assert (select array_agg(parameter_name::text order by ordinal_position)
+          from information_schema.parameters p join information_schema.routines r on r.specific_name = p.specific_name
+          where r.routine_name = 'vitrine_loja' and p.parameter_mode = 'OUT')
+         = array['nome', 'endereco', 'horario', 'whatsapp', 'site', 'latitude', 'longitude'];
+end $$;
+-- Dono: vê o próprio link e muda o próprio horário; outro usuário não.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
+do $$ begin
+  assert (select slug from public.minha_vitrine('10000000-0000-4000-a000-000000000002')) = 'mercado-quitandinha';
+  perform public.definir_horario_loja('20000000-0000-4000-a000-000000000003', '  Todos os dias, 7h às 22h  ');
+end $$;
+set request.jwt.claim.sub = 'a0000000-0000-4000-a000-00000000000a';
+select pg_temp.espera_erro($q$select public.definir_horario_loja('20000000-0000-4000-a000-000000000003', 'x')$q$, 'sem_permissao');
+select pg_temp.espera_erro($q$select public.admin_definir_slug('10000000-0000-4000-a000-000000000002', 'xyz-abc')$q$, 'sem_permissao');
+do $$ begin
+  assert (select count(*) from public.minha_vitrine('10000000-0000-4000-a000-000000000002')) = 0, 'link de outro dono';
+end $$;
+-- Admin: troca o slug (formato e repetição conferidos).
+set request.jwt.claim.sub = 'c0000000-0000-4000-a000-00000000000c';
+select pg_temp.espera_erro($q$select public.admin_definir_slug('10000000-0000-4000-a000-000000000002', 'Nome Com Espaço')$q$, 'slug_invalido');
+select pg_temp.espera_erro($q$select public.admin_definir_slug('10000000-0000-4000-a000-000000000002', 'hortifruti-bingen')$q$, 'slug_em_uso');
+do $$ begin
+  assert public.admin_definir_slug('10000000-0000-4000-a000-000000000002', 'quitandinha') = 'quitandinha';
+end $$;
+reset role;
+set role anon;
+do $$ begin
+  assert (select horario from public.vitrine_loja('quitandinha')) = 'Todos os dias, 7h às 22h';
+  assert (select count(*) from public.vitrine_loja('mercado-quitandinha')) = 0, 'link antigo deixa de valer';
+end $$;
+-- Loja suspensa: a vitrine some.
+reset role;
+update public.pdvs set status = 'suspenso' where id = '10000000-0000-4000-a000-000000000002';
+set role anon;
+do $$ begin
+  assert (select count(*) from public.vitrine_loja('quitandinha')) = 0;
+  assert (select count(*) from public.vitrine_precos('quitandinha')) = 0;
+end $$;
+reset role;
+update public.pdvs set status = 'aprovado' where id = '10000000-0000-4000-a000-000000000002';
+delete from public.cotacoes where produto in ('Vitrine Arroz Teste 5kg', 'Vitrine Pausado Teste');
+
 \echo 'OK — todos os testes do banco passaram'
