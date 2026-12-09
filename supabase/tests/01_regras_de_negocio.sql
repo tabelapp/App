@@ -1983,7 +1983,7 @@ do $$ begin
   assert (select array_agg(parameter_name::text order by ordinal_position)
           from information_schema.parameters p join information_schema.routines r on r.specific_name = p.specific_name
           where r.routine_name = 'vitrine_loja' and p.parameter_mode = 'OUT')
-         = array['nome', 'endereco', 'horario', 'whatsapp', 'site', 'latitude', 'longitude'];
+         = array['nome', 'logo_path', 'endereco', 'horario', 'whatsapp', 'site', 'latitude', 'longitude'];
 end $$;
 -- Dono: vê o próprio link e muda o próprio horário; outro usuário não.
 set role authenticated;
@@ -2011,6 +2011,71 @@ do $$ begin
   assert (select horario from public.vitrine_loja('quitandinha')) = 'Todos os dias, 7h às 22h';
   assert (select count(*) from public.vitrine_loja('mercado-quitandinha')) = 0, 'link antigo deixa de valer';
 end $$;
+-- Estrelinha: só o dono marca; na vitrine, vira "oferta" (destaque = true).
+set role anon;
+select pg_temp.espera_erro($q$select public.pdv_destacar_item('00000000-0000-4000-a000-0000000000ff', true)$q$, 'permission denied');
+reset role;
+do $$ begin perform set_config('teste.arroz', (select id::text from public.cotacoes where produto = 'Vitrine Arroz Teste 5kg'), false); end $$;
+set role authenticated;
+set request.jwt.claim.sub = 'a0000000-0000-4000-a000-00000000000a';
+select pg_temp.espera_erro(format($q$select public.pdv_destacar_item('%s', true)$q$, current_setting('teste.arroz')), 'sem_permissao');
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
+do $$ begin
+  perform public.pdv_destacar_item(current_setting('teste.arroz')::uuid, true);
+  assert (select destaque from public.meus_precos('10000000-0000-4000-a000-000000000002') where produto = 'Vitrine Arroz Teste 5kg');
+  -- Logo: só na pasta do próprio PDV.
+  perform public.definir_logo('10000000-0000-4000-a000-000000000002', '10000000-0000-4000-a000-000000000002/logo.jpg');
+  begin
+    perform public.definir_logo('10000000-0000-4000-a000-000000000002', '10000000-0000-4000-a000-000000000001/logo.jpg');
+    raise exception 'devia recusar';
+  exception when others then
+    assert sqlerrm = 'caminho_invalido', sqlerrm;
+  end;
+end $$;
+set request.jwt.claim.sub = 'a0000000-0000-4000-a000-00000000000a';
+select pg_temp.espera_erro($q$select public.definir_logo('10000000-0000-4000-a000-000000000002', null)$q$, 'sem_permissao');
+reset role;
+set role anon;
+do $$ begin
+  assert (select destaque from public.vitrine_precos('quitandinha') where produto = 'Vitrine Arroz Teste 5kg');
+  assert (select logo_path = '10000000-0000-4000-a000-000000000002/logo.jpg' from public.vitrine_loja('quitandinha'));
+end $$;
+-- Banners na vitrine: ativo desconta 1 visualização por exibição (até 60 por hora);
+-- esgotado continua na vitrine e não desconta mais.
+reset role;
+insert into public.promocoes (id, pdv_id, titulo, status, visualizacoes_contratadas, visualizacoes_exibidas, palavras_chave, origem_arte)
+values ('70000000-0000-4000-e000-000000000001', '10000000-0000-4000-a000-000000000002', 'Vitrine Banner Ativo', 'ativa', 100, 0, '{}', 'propria'),
+       ('70000000-0000-4000-e000-000000000002', '10000000-0000-4000-a000-000000000002', 'Vitrine Banner Esgotado', 'esgotada', 10, 10, '{}', 'propria'),
+       ('70000000-0000-4000-e000-000000000003', '10000000-0000-4000-a000-000000000002', 'Vitrine Banner Pausado', 'pausada', 10, 0, '{}', 'propria');
+set role anon;
+do $$ begin
+  assert (select array_agg(titulo order by titulo) from public.vitrine_destaques('quitandinha'))
+         = array['Vitrine Banner Ativo', 'Vitrine Banner Esgotado'], 'ativo e esgotado aparecem; pausado não';
+  for i in 1..70 loop perform public.vitrine_registrar_visualizacao('quitandinha'); end loop;
+end $$;
+reset role;
+do $$ begin
+  assert (select visualizacoes_exibidas from public.promocoes where id = '70000000-0000-4000-e000-000000000001') = 60,
+    'no máximo 60 por hora por banner';
+  assert (select visualizacoes_exibidas from public.promocoes where id = '70000000-0000-4000-e000-000000000002') = 10,
+    'sem crédito não desconta';
+  assert (select count(*) from public.vitrine_visualizacoes) > 0;
+end $$;
+-- Crédito acabando pela vitrine: vira esgotado (sai da busca do app) e continua na vitrine.
+update public.promocoes set visualizacoes_exibidas = 99 where id = '70000000-0000-4000-e000-000000000001';
+delete from public.vitrine_visualizacoes;
+set role anon;
+do $$ begin
+  perform public.vitrine_registrar_visualizacao('quitandinha');
+  assert (select count(*) from public.vitrine_destaques('quitandinha') where titulo = 'Vitrine Banner Ativo') = 1;
+end $$;
+select pg_temp.espera_erro($q$select * from public.vitrine_visualizacoes$q$, 'permission denied');
+reset role;
+do $$ begin
+  assert (select status = 'esgotada' and visualizacoes_exibidas = 100 from public.promocoes where id = '70000000-0000-4000-e000-000000000001');
+end $$;
+delete from public.promocoes where id::text like '70000000-0000-4000-e000-%';
+update public.pdvs set logo_path = null where id = '10000000-0000-4000-a000-000000000002';
 -- Loja suspensa: a vitrine some.
 reset role;
 update public.pdvs set status = 'suspenso' where id = '10000000-0000-4000-a000-000000000002';
