@@ -132,13 +132,17 @@
     if (i < 0 && (nova === 0 || pedido.lista.length >= PEDIDO.itensMax)) return;
     if (nova === 0) pedido.lista.splice(i, 1);
     else if (i >= 0) pedido.lista[i].quantidade = nova;
-    else pedido.lista.push({ produto: item.produto, preco_centavos: item.preco_centavos, unidade: item.unidade, quantidade: nova });
+    else pedido.lista.push({ produto: item.produto, preco_centavos: precoPedido(item), unidade: item.unidade, quantidade: nova });
     guardar();
     pedido.ouvintes.forEach((f) => f());
   }
   function linhaPedido(x) {
     const un = SUFIXO[x.unidade] && x.unidade !== 'unidade' ? ` (${SUFIXO[x.unidade]})` : '';
     return `${x.quantidade}x ${x.produto.trim()}${un} - ${dinheiro(x.preco_centavos * x.quantidade)}`;
+  }
+  // Preço "no app" da loja: no pedido vale o preço normal (quando existe), igual ao app.
+  function precoPedido(i) {
+    return i.preco_app && i.preco_normal_centavos > i.preco_centavos ? i.preco_normal_centavos : i.preco_centavos;
   }
   function totalCentavos() { return pedido.lista.reduce((t, x) => t + x.preco_centavos * x.quantidade, 0); }
   function contagem() { return pedido.lista.reduce((t, x) => t + x.quantidade, 0); }
@@ -382,7 +386,7 @@
           .filter((x) => x && hoje.has(normalizar(x.produto)))
           .map((x) => {
             const i = hoje.get(normalizar(x.produto));
-            return { produto: i.produto, preco_centavos: i.preco_centavos, unidade: i.unidade,
+            return { produto: i.produto, preco_centavos: precoPedido(i), unidade: i.unidade,
               quantidade: Math.max(1, Math.min(PEDIDO.qtdMax, parseInt(x.quantidade, 10) || 1)) };
           })
           .slice(0, PEDIDO.itensMax);

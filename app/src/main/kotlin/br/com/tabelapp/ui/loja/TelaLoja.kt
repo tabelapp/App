@@ -101,7 +101,11 @@ data class EstadoLoja(
     val pedido: List<ItemPedido> = emptyList(),
 )
 
-fun ItemLoja.paraPedido(): ItemPedido = ItemPedido(produto, precoCentavos, 1, unidade)
+/** No pedido, o preço "no app" da loja vale o preço normal (quando existe): quem compra pelo WhatsApp não usa o app da loja. */
+fun ItemLoja.paraPedido(): ItemPedido {
+    val normal = precoNormalCentavos?.takeIf { precoApp && it > precoCentavos }
+    return ItemPedido(produto, normal ?: precoCentavos, 1, unidade)
+}
 
 /** "Página da loja": dados públicos, banners e a tabela oficial (só itens ativos e válidos). */
 class LojaViewModel(

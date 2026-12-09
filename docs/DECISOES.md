@@ -530,7 +530,8 @@ Decisão do fundador, por causa da política de pagamentos da Google Play:
 - **Mensagem** (igual no site e no app; regra em `core/PedidoWhatsApp.kt` e repetida em `site/loja/vitrine.js`):
   "Olá! Montei este pedido pelo Tabelapp:", uma linha por item ("2x Arroz 5kg - R$ 19,98"; por kg:
   "2x Picanha (kg) - R$ 119,80"), "Total estimado: R$ X" e "Preços do Tabelapp, sujeitos a confirmação. Podemos
-  combinar entrega/pagamento?". Item "a partir de" entra com o preço mostrado; preço "no app" entra com o preço do app.
+  combinar entrega/pagamento?". Item "a partir de" entra com o preço mostrado; preço "no app" da loja entra com o preço normal (quando existe),
+  porque quem pede pelo WhatsApp não usa o app da loja.
 - **Lista só no aparelho:** no site, `localStorage` do navegador; no app, preferências locais (`PedidoLocal`).
   Uma lista por loja, sem login. Ao voltar, cada item pega o preço de hoje e o que saiu da tabela sai da lista.
   Limites: 99 por item e 100 itens. A "Lista de compras" do app continua separada e igual.
