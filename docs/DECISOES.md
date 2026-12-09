@@ -482,3 +482,27 @@ Decisão do fundador, por causa da política de pagamentos da Google Play:
   Toda falha (sem Play Store, sem internet, app instalado fora da Play, como o APK do CI) é silenciosa e o app
   segue normal. No modo demonstração a API não é chamada. Regra em `AvisoAtualizacao` (core), com teste.
 
+## Vitrine pública do PDV — Fase 1 (09/12/2026)
+
+- **Link por PDV:** `tabelapp.github.io/App/loja/?<slug>`. O formato `/loja/<slug>` também funciona: a página
+  404 do site leva para o link certo, porque o GitHub Pages não tem endereços dinâmicos. O slug sai do nome
+  fantasia na aprovação (nome repetido ganha `-2`, `-3`), é único e só o Admin muda (`admin_definir_slug`).
+- **Página pública, sem login, só daquele PDV:** logo (ou as iniciais, enquanto não houver logo), nome,
+  endereço (abre o mapa), horário, "Chamar no WhatsApp", Destaques (banners), Ofertas (itens com a estrelinha)
+  e a tabela de preços com busca. Rodapé fixo: "Preços informados pela loja, sujeitos a alteração. Confirme na
+  loja." e "Instalar o Tabelapp". Só preços informados pela loja; preços de nota fiscal enviados por usuários
+  nunca aparecem. Valem as regras da busca (validade, pausado, limite do plano). Loja suspensa: a vitrine some.
+- **Acesso aos dados:** só pelas funções `vitrine_loja`, `vitrine_destaques`, `vitrine_precos` e
+  `vitrine_registrar_visualizacao` (executáveis pela chave anônima). Nenhuma tabela foi aberta para a chave
+  anônima e nenhuma política (RLS) de tabela mudou. Nunca saem CNPJ, razão social, dono, alvará, plano nem
+  dados da Receita. A chave pública do Supabase vai para o site pela ação "Site", a partir dos secrets.
+- **Estrelinha (ofertas):** o PDV marca no painel (`pdv_destacar_item`); em modo rede vale para todas as lojas
+  da rede. **Logo:** o PDV envia no painel (pasta pública `logos/<pdv>/`, reduzida para 512 px). **Horário:**
+  campo em "Editar dados".
+- **Banners na vitrine:** aparecem os ativos e os esgotados (sem crédito o banner continua na vitrine). Cada
+  exibição desconta 1 visualização enquanto houver crédito, no máximo 60 por hora por banner. O visitante não
+  tem login e nada pessoal é gravado, então o limite por hora impede gastar os créditos de alguém
+  recarregando a página. O navegador também só conta uma vez por dia (marca local).
+- **Segurança extra:** saiu a permissão de leitura que sobrava para a chave anônima em `historico_precos`,
+  `nomes_pdv` e `sugestoes_nome_pdv` (o RLS já devolvia zero linhas).
+
