@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,11 +84,13 @@ class PedidoLojaTest {
                             }
                             if (pedido.isNotEmpty()) BarraPedido(pedido, aoVer = {})
                         }
-                        ConteudoPedido(
-                            pedido, aoAlterar = { i, delta -> pedido = PedidoWhatsApp.alterar(pedido, i, delta) },
-                            aoEnviar = {}, aoLimpar = { pedido = emptyList() }, aoFechar = {},
-                            modifier = Modifier.width(360.dp).height(1100.dp).background(Color(0xFF16171C)).testTag("pedido"),
-                        )
+                        // Como no app: a folha fica sobre o fundo da tela (cores do tema).
+                        Surface(Modifier.width(360.dp).height(760.dp).testTag("pedido"), color = MaterialTheme.colorScheme.background) {
+                            ConteudoPedido(
+                                pedido, aoAlterar = { i, delta -> pedido = PedidoWhatsApp.alterar(pedido, i, delta) },
+                                aoEnviar = {}, aoLimpar = { pedido = emptyList() }, aoFechar = {},
+                            )
+                        }
                     }
                 }
             }
