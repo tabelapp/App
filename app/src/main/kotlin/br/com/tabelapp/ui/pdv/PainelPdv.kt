@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +48,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -73,6 +76,7 @@ import br.com.tabelapp.R
 import br.com.tabelapp.core.EstadoItem
 import br.com.tabelapp.core.LojaPdv
 import br.com.tabelapp.core.MeuPdv
+import br.com.tabelapp.core.MinhaPagina
 import br.com.tabelapp.core.PrecoExibido
 import br.com.tabelapp.core.PrecoPdv
 import br.com.tabelapp.core.PromocaoPdv
@@ -80,6 +84,7 @@ import br.com.tabelapp.core.RascunhoPreco
 import br.com.tabelapp.core.TipoEmpresa
 import br.com.tabelapp.core.Unidade
 import br.com.tabelapp.core.Validade
+import br.com.tabelapp.ui.loja.TelaLoja
 import br.com.tabelapp.ui.tema.CoresTabelapp
 import java.time.Instant
 import java.time.LocalDate
@@ -109,6 +114,7 @@ fun PainelPdv(
     var editandoPromocao by remember { mutableStateOf<PromocaoPdv?>(null) }
     var confirmandoLocal by remember { mutableStateOf(false) }
     var pedindoRede by remember { mutableStateOf<Boolean?>(null) }
+    var vendoPagina by remember { mutableStateOf(false) }
     val redeCom = outrasLojas.filter { it.modoRede }
     val emRede = pdv.modoRede && redeCom.isNotEmpty()
     val pedirLocalizacao = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -171,6 +177,20 @@ fun PainelPdv(
         // Mais de um CNPJ na conta: escolher se esta loja divide a tabela com as outras.
         if (!anunciante && outrasLojas.isNotEmpty()) {
             item { CartaoModoRede(pdv.modoRede, redeCom, aoMudar = { pedindoRede = it }) }
+        }
+        // Minha página: logo, capa e destaques (só loja; anunciante não tem página).
+        if (!anunciante) {
+            estado.pagina?.let { pg ->
+                item {
+                    CartaoMinhaPagina(
+                        pagina = pg, nomeLoja = estado.nomeFantasia, destaquesNoAr = estado.destaquesNoAr,
+                        salvando = estado.salvandoPagina, imagens = container.imagens, urlImagem = vm::urlImagem,
+                        aoEnviarImagem = vm::enviarImagem, aoImagemInvalida = vm::imagemInvalida,
+                        aoRemoverImagem = vm::removerImagem, aoSalvarCapa = vm::salvarCapa,
+                        aoVerPagina = { vendoPagina = true },
+                    )
+                }
+            }
         }
         // Anunciante (sem ponto de venda): não tem tabela de preços, só promoções.
         if (!anunciante) {
@@ -241,6 +261,9 @@ fun PainelPdv(
                 LinhaPreco(
                     p, aoEditar = { vm.editar(p) }, aoExcluir = { excluindo = p },
                     aoPausar = { pausar -> vm.pausarItem(p, pausar) },
+                    destacado = p.id in estado.destaques,
+                    // Sem a página carregada (banco sem a atualização), a estrela não aparece.
+                    aoDestacar = if (estado.pagina != null) ({ vm.alternarDestaque(p) }) else null,
                 )
             }
         }
@@ -257,6 +280,9 @@ fun PainelPdv(
             CartaoPromocao(p, aoEditar = { editandoPromocao = p }, aoExcluir = { excluindoPromocao = p })
         }
     }
+
+    // Prévia: a página da loja como o cliente vê.
+    if (vendoPagina) estado.lojaId?.let { TelaLoja(container.cotacoes, it, aoFechar = { vendoPagina = false }) }
 
     pedindoRede?.let { ligar ->
         val nomes = outrasLojas.joinToString(", ") { it.nomeFantasia + " (" + it.cnpj.takeLast(6) + ")" }
@@ -423,7 +449,14 @@ private fun CartaoPromocao(p: PromocaoPdv, aoEditar: () -> Unit, aoExcluir: () -
 }
 
 @Composable
-private fun LinhaPreco(p: PrecoPdv, aoEditar: () -> Unit, aoExcluir: () -> Unit, aoPausar: (Boolean) -> Unit) {
+private fun LinhaPreco(
+    p: PrecoPdv,
+    aoEditar: () -> Unit,
+    aoExcluir: () -> Unit,
+    aoPausar: (Boolean) -> Unit,
+    destacado: Boolean = false,
+    aoDestacar: (() -> Unit)? = null,
+) {
     Column {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = aoEditar).padding(vertical = 6.dp),
@@ -450,6 +483,16 @@ private fun LinhaPreco(p: PrecoPdv, aoEditar: () -> Unit, aoExcluir: () -> Unit,
             }
             Text(PrecoExibido.texto(p.precoCentavos, p.unidade, p.aPartirDe), fontWeight = FontWeight.Bold,
                 color = CoresTabelapp.Preco)
+            // "Destacar": só item no ar (pausado ou vencido sai dos destaques sozinho).
+            if (aoDestacar != null && MinhaPagina.podeDestacar(p.estado)) {
+                IconButton(onClick = aoDestacar) {
+                    Icon(
+                        if (destacado) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (destacado) "Tirar do destaque" else "Destacar",
+                        tint = if (destacado) CoresTabelapp.AmareloMarca else LocalContentColor.current,
+                    )
+                }
+            }
             // Pausar e reativar são grátis (reativar só até o limite do plano).
             if (p.estado != EstadoItem.VENCIDO) {
                 val pausado = p.estado == EstadoItem.PAUSADO

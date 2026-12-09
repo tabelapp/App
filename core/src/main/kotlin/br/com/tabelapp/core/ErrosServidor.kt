@@ -59,6 +59,13 @@ object ErrosServidor {
         "validade_longa" to "A validade pode ser de no máximo 30 dias a partir de hoje.",
         "limite_catalogo" to "Você chegou ao limite de itens do seu plano. Seus itens continuam publicados e você pode atualizar os preços quando quiser.",
         "unidade_invalida" to "Escolha uma unidade da lista.",
+        "limite_destaques" to "Você já tem 6 ofertas em destaque. Tire uma do destaque para colocar outra.",
+        "item_fora_do_ar" to "Só dá para destacar item que está no ar (não pausado nem vencido).",
+        "capa_texto_longo" to "A frase da capa pode ter no máximo 60 caracteres.",
+        "capa_cor_invalida" to "Escolha uma das cores da lista.",
+        "imagem_de_outra_loja" to "Não foi possível usar essa imagem. Envie de novo.",
+        "slug_imutavel" to "O endereço da página não pode ser alterado.",
+        "pdv_nao_aprovado" to "A página fica disponível depois que o cadastro for aprovado.",
         "nome_invalido" to "O nome precisa ter entre 2 e 80 letras.",
         // Mensagens do serviço de login (Supabase Auth).
         "already registered" to "Este e-mail já tem cadastro. Entre com ele ou use \"Esqueci a senha\".",

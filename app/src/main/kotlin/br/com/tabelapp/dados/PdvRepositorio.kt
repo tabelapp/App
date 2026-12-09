@@ -8,6 +8,7 @@ import br.com.tabelapp.core.LojaSemLocal
 import br.com.tabelapp.core.MeuPdv
 import br.com.tabelapp.core.NomeSugerido
 import br.com.tabelapp.core.PagamentoPendente
+import br.com.tabelapp.core.PaginaPersonalizada
 import br.com.tabelapp.core.PdvAdmin
 import br.com.tabelapp.core.PdvPendente
 import br.com.tabelapp.core.Planilha
@@ -80,6 +81,21 @@ interface PdvRepositorio {
     /** Planilha: prévia (o que entra e o que ficaria fora do limite) e importação de verdade. */
     suspend fun simularPlanilha(pdvId: String, lojaId: String, linhas: List<Planilha.Linha>): ResultadoImportacao
     suspend fun importarPlanilha(pdvId: String, lojaId: String, linhas: List<Planilha.Linha>): ResultadoImportacao
+
+    // --- Minha página (página da loja, etapa 1) ---
+    /** Logo, capa e endereço (slug) da página da loja. Só o dono. */
+    suspend fun minhaPagina(lojaId: String): PaginaPersonalizada
+    /** Grava o estado inteiro da página (sem logo / sem capa / sem frase = null). */
+    suspend fun salvarPagina(pagina: PaginaPersonalizada)
+    /** Sobe a imagem (logo ou capa) na pasta da loja no bucket público "lojas"; devolve o caminho. */
+    suspend fun enviarImagemLoja(lojaId: String, tipo: String, jpeg: ByteArray): String
+    /** Apaga uma imagem antiga da loja (falha aqui não atrapalha: só sobra um arquivo). */
+    suspend fun removerImagemLoja(caminho: String)
+    /** Endereço público da imagem para exibir. */
+    fun urlImagemLoja(caminho: String): String
+    /** Ids (de [precos]) dos itens marcados como oferta em destaque. */
+    suspend fun destaques(pdvId: String, lojaId: String): Set<String>
+    suspend fun destacarItem(precoId: String, destacar: Boolean)
 
     // --- Promoções e pacotes ---
     suspend fun promocoes(pdvId: String): List<PromocaoPdv>

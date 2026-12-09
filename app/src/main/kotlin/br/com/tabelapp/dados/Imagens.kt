@@ -23,6 +23,29 @@ class Imagens(private val contexto: Context) {
         }
     }.getOrNull()
 
+    /**
+     * Recorte central na [proporcao] (largura / altura: 1 = quadrado do logo, 3 = capa), com até
+     * [largura] px, em JPEG de no máximo [maxBytes] (baixa a qualidade aos poucos até caber).
+     */
+    fun jpegRecortado(uri: Uri, proporcao: Float, largura: Int, maxBytes: Int): ByteArray? = runCatching {
+        val foto = bitmap(uri, (largura * maxOf(proporcao, 1f / proporcao)).toInt().coerceAtLeast(largura)) ?: return null
+        val (w, h) = foto.width to foto.height
+        val (rw, rh) = if (w.toFloat() / h > proporcao) (h * proporcao).toInt() to h else w to (w / proporcao).toInt()
+        val recorte = Bitmap.createBitmap(foto, (w - rw) / 2, (h - rh) / 2, rw.coerceAtLeast(1), rh.coerceAtLeast(1))
+        val larguraFinal = minOf(largura, recorte.width)
+        val final = Bitmap.createScaledBitmap(recorte, larguraFinal, (larguraFinal / proporcao).toInt().coerceAtLeast(1), true)
+        var qualidade = 85
+        var bytes: ByteArray
+        do {
+            bytes = ByteArrayOutputStream().use { saida ->
+                final.compress(Bitmap.CompressFormat.JPEG, qualidade, saida)
+                saida.toByteArray()
+            }
+            qualidade -= 10
+        } while (bytes.size > maxBytes && qualidade >= 35)
+        bytes.takeIf { it.size <= maxBytes }
+    }.getOrNull()
+
     /** A foto com no máximo [ladoMaximo] px no lado maior (para a leitura do texto, em resolução maior). */
     fun bitmap(uri: Uri, ladoMaximo: Int): Bitmap? = runCatching {
         val bitmap = decodificar(uri, ladoMaximo) ?: return null

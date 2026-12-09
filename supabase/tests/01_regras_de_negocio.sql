@@ -1931,4 +1931,129 @@ do $$ begin
   assert to_regprocedure('public.admin_lojas_encarte()') is null;
 end $$;
 
+\echo '== Página da loja (etapa 1): slug, Minha página e ofertas em destaque'
+reset role;
+insert into public.pdvs (id, dono_id, cnpj, nome_fantasia, modo_rede, status)
+values ('10000000-0000-4000-b000-000000000081', 'b0000000-0000-4000-a000-00000000000b', '81818181000160',
+        'Mercado Boa Vista', false, 'aprovado'),
+       ('10000000-0000-4000-b000-000000000082', 'b0000000-0000-4000-a000-00000000000b', '82828282000184',
+        'Mercado Boa Vista', false, 'aprovado');
+insert into public.lojas (id, pdv_id, endereco, bairro) values
+  ('20000000-0000-4000-b000-000000000081', '10000000-0000-4000-b000-000000000081', 'Rua X, 1', 'Centro'),
+  ('20000000-0000-4000-b000-000000000082', '10000000-0000-4000-b000-000000000082', 'Rua Y, 2', 'Centro');
+do $$ begin
+  -- Nome + bairro, sem acento; repetido ganha -2. Toda loja tem slug.
+  assert (select slug from public.lojas where id = '20000000-0000-4000-b000-000000000081') = 'mercado-boa-vista-centro';
+  assert (select slug from public.lojas where id = '20000000-0000-4000-b000-000000000082') = 'mercado-boa-vista-centro-2';
+  assert (select slug from public.lojas where id = '20000000-0000-4000-b000-000000000001') = 'mercado-do-bruno-centro';
+  assert not exists (select 1 from public.lojas where slug is null), 'toda loja tem slug';
+  assert public.limite_destaques() = 6;
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = 'b0000000-0000-4000-a000-00000000000b';
+do $$
+declare
+  pdv  constant uuid := '10000000-0000-4000-b000-000000000081';
+  loja constant uuid := '20000000-0000-4000-b000-000000000081';
+  r record;
+begin
+  perform public.pdv_salvar_pagina(loja, loja || '/logo-1.jpg', null, '  Ofertas toda semana ', 'grafite');
+  select * into r from public.minha_pagina(loja);
+  assert r.logo_path = loja || '/logo-1.jpg' and r.capa_path is null and r.capa_texto = 'Ofertas toda semana'
+     and r.capa_cor = 'grafite' and r.slug = 'mercado-boa-vista-centro', r::text;
+  -- Vazio = sem imagem / sem frase.
+  perform public.pdv_salvar_pagina(loja, '', loja || '/capa-1.jpg', '', 'amarelo');
+  select * into r from public.minha_pagina(loja);
+  assert r.logo_path is null and r.capa_path = loja || '/capa-1.jpg' and r.capa_texto is null and r.capa_cor = 'amarelo', r::text;
+  begin
+    perform public.pdv_salvar_pagina(loja, '20000000-0000-4000-b000-000000000082/logo.jpg', null, null, 'amarelo');
+    raise exception 'devia recusar';
+  exception when others then
+    assert sqlerrm like '%imagem_de_outra_loja%', sqlerrm;
+  end;
+  begin
+    perform public.pdv_salvar_pagina(loja, null, null, repeat('x', 61), 'amarelo');
+    raise exception 'devia recusar';
+  exception when others then
+    assert sqlerrm like '%capa_texto_longo%', sqlerrm;
+  end;
+  begin
+    perform public.pdv_salvar_pagina(loja, null, null, null, 'rosa');
+    raise exception 'devia recusar';
+  exception when others then
+    assert sqlerrm like '%capa_cor_invalida%', sqlerrm;
+  end;
+end $$;
+-- Direto na tabela, o dono também não troca o slug nem aponta imagem de outra pasta.
+select pg_temp.espera_erro(
+  $q$update public.lojas set slug = 'outro-nome' where id = '20000000-0000-4000-b000-000000000081'$q$, 'slug_imutavel');
+select pg_temp.espera_erro(
+  $q$update public.lojas set logo_path = 'x/logo.jpg' where id = '20000000-0000-4000-b000-000000000081'$q$,
+  'imagem_de_outra_loja');
+do $$
+declare
+  pdv  constant uuid := '10000000-0000-4000-b000-000000000081';
+  loja constant uuid := '20000000-0000-4000-b000-000000000081';
+begin
+  perform public.pdv_salvar_precos(pdv, loja, (
+    select jsonb_agg(jsonb_build_object('produto', 'Destaque ' || n, 'preco_centavos', 100 + n))
+    from generate_series(1, 7) n));
+  for n in 1..6 loop
+    perform public.pdv_destacar_item((select id from public.cotacoes where loja_id = loja and produto = 'Destaque ' || n), true);
+  end loop;
+  assert (select count(*) from public.meus_destaques(pdv, loja)) = 6;
+  -- O 7º passa do limite.
+  begin
+    perform public.pdv_destacar_item((select id from public.cotacoes where loja_id = loja and produto = 'Destaque 7'), true);
+    raise exception 'devia recusar';
+  exception when others then
+    assert sqlerrm like '%limite_destaques%', sqlerrm;
+  end;
+  -- Mudar o preço não tira do destaque.
+  perform public.pdv_salvar_precos(pdv, loja, '[{"produto": "Destaque 1", "preco_centavos": 99}]');
+  assert (select destaque from public.cotacoes where loja_id = loja and produto = 'Destaque 1');
+  -- Pausado sai do destaque e libera o lugar; pausado não pode ser destacado.
+  perform public.pdv_pausar_item((select id from public.cotacoes where loja_id = loja and produto = 'Destaque 1'), true);
+  assert not (select destaque from public.cotacoes where loja_id = loja and produto = 'Destaque 1');
+  perform public.pdv_destacar_item((select id from public.cotacoes where loja_id = loja and produto = 'Destaque 7'), true);
+  begin
+    perform public.pdv_destacar_item((select id from public.cotacoes where loja_id = loja and produto = 'Destaque 1'), true);
+    raise exception 'devia recusar';
+  exception when others then
+    assert sqlerrm like '%item_fora_do_ar%', sqlerrm;
+  end;
+  -- Tirar do destaque.
+  perform public.pdv_destacar_item((select id from public.cotacoes where loja_id = loja and produto = 'Destaque 7'), false);
+  assert (select count(*) from public.meus_destaques(pdv, loja)) = 5;
+  -- A outra loja (fora do modo rede) não é afetada.
+  assert (select count(*) from public.meus_destaques('10000000-0000-4000-b000-000000000082', '20000000-0000-4000-b000-000000000082')) = 0;
+end $$;
+-- Vencido não ocupa lugar: com 5 no ar e 1 vencido, dá para destacar mais 1.
+reset role;
+update public.cotacoes set validade = public.hoje() - 1
+ where loja_id = '20000000-0000-4000-b000-000000000081' and produto = 'Destaque 2';
+set role authenticated;
+do $$
+declare
+  loja constant uuid := '20000000-0000-4000-b000-000000000081';
+begin
+  perform public.pdv_destacar_item((select id from public.cotacoes where loja_id = loja and produto = 'Destaque 7'), true);
+  assert (select count(*) from public.cotacoes where loja_id = loja and destaque) = 6, 'o vencido continua marcado';
+end $$;
+-- Outra pessoa não mexe na página nem nos destaques de quem não é dono.
+set request.jwt.claim.sub = 'a0000000-0000-4000-a000-00000000000a';
+select pg_temp.espera_erro(
+  $q$select public.pdv_salvar_pagina('20000000-0000-4000-b000-000000000081', null, null, 'X', 'amarelo')$q$, 'sem_permissao');
+select pg_temp.espera_erro($q$select * from public.minha_pagina('20000000-0000-4000-b000-000000000081')$q$, 'sem_permissao');
+select pg_temp.espera_erro(
+  $q$select public.pdv_destacar_item((select id from public.cotacoes
+       where loja_id = '20000000-0000-4000-b000-000000000081' and produto = 'Destaque 3'), false)$q$, 'sem_permissao');
+select pg_temp.espera_erro(
+  $q$select * from public.meus_destaques('10000000-0000-4000-b000-000000000081', '20000000-0000-4000-b000-000000000081')$q$,
+  'sem_permissao');
+reset role;
+set role anon;
+select pg_temp.espera_erro($q$select public.limite_destaques()$q$, 'permission denied');
+reset role;
+
 \echo 'OK — todos os testes do banco passaram'

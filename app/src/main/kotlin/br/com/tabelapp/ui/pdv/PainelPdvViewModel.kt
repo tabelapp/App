@@ -3,10 +3,13 @@ package br.com.tabelapp.ui.pdv
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.tabelapp.R
+import br.com.tabelapp.core.CorCapa
 import br.com.tabelapp.core.LeitorPlanilha
 import br.com.tabelapp.core.LojaPdv
 import br.com.tabelapp.core.MapaPrecos
 import br.com.tabelapp.core.MeuPdv
+import br.com.tabelapp.core.MinhaPagina
+import br.com.tabelapp.core.PaginaPersonalizada
 import br.com.tabelapp.core.Planilha
 import br.com.tabelapp.core.PrecoPdv
 import br.com.tabelapp.core.PromocaoPdv
@@ -59,7 +62,16 @@ data class EstadoPainel(
     val localizando: Set<String> = emptySet(),
     /** Lojas cujo endereço o mapa não achou (o dono pode usar "Estou na loja"). */
     val naoAchadas: Set<String> = emptySet(),
+    /** Minha página: logo, capa e endereço da página. null = ainda não carregou (ou indisponível). */
+    val pagina: PaginaPersonalizada? = null,
+    /** Ids dos itens marcados como oferta em destaque. */
+    val destaques: Set<String> = emptySet(),
+    /** Enviando logo/capa ou salvando a página. */
+    val salvandoPagina: Boolean = false,
 ) {
+    /** Destaques no ar (os que aparecem na página) e se ainda cabe mais um. */
+    val destaquesNoAr: Int get() = MinhaPagina.destaquesNoAr(precos, destaques).size
+
     val loja: LojaPdv? get() = lojas.firstOrNull { it.id == lojaId }
 
     val precosFiltrados: List<PrecoPdv>
@@ -118,9 +130,20 @@ class PainelPdvViewModel(
                 val precos = repositorio.precos(pdv.id, lojaId)
                 val catalogo = repositorio.statusCatalogo(pdv.id, lojaId)
                 val promocoes = repositorio.promocoes(pdv.id)
+                // Minha página: se falhar (ex.: banco ainda sem a atualização), o painel segue sem a seção.
+                val pagina = try {
+                    repositorio.minhaPagina(lojaId)
+                } catch (e: ErroAmigavel) {
+                    null
+                }
+                val destaques = if (pagina == null) emptySet() else try {
+                    repositorio.destaques(pdv.id, lojaId)
+                } catch (e: ErroAmigavel) {
+                    emptySet()
+                }
                 _estado.update {
                     it.copy(carregando = false, lojas = lojas, lojaId = lojaId, precos = precos, catalogo = catalogo,
-                        promocoes = promocoes)
+                        promocoes = promocoes, pagina = pagina, destaques = destaques)
                 }
                 localizarLojasSemPino(lojas)
             } catch (e: ErroAmigavel) {
@@ -307,6 +330,85 @@ class PainelPdvViewModel(
         }
     }
 
+    // --- Minha página --------------------------------------------------------------
+
+    /** Nova imagem (logo ou capa, já recortada e comprimida): sobe, grava na página e apaga a antiga. */
+    fun enviarImagem(tipo: TipoImagemLoja, jpeg: ByteArray) {
+        val atual = _estado.value.pagina ?: return
+        _estado.update { it.copy(salvandoPagina = true, mensagem = null) }
+        viewModelScope.launch {
+            try {
+                val caminho = repositorio.enviarImagemLoja(atual.lojaId, tipo.codigo, jpeg)
+                val nova = when (tipo) {
+                    TipoImagemLoja.LOGO -> atual.copy(logoPath = caminho)
+                    TipoImagemLoja.CAPA -> atual.copy(capaPath = caminho)
+                }
+                gravarPagina(atual, nova)
+            } catch (e: ErroAmigavel) {
+                _estado.update { it.copy(salvandoPagina = false, mensagem = e.message) }
+            }
+        }
+    }
+
+    fun imagemInvalida() = _estado.update { it.copy(mensagem = "Não consegui usar essa imagem. Tente outra.") }
+
+    fun removerImagem(tipo: TipoImagemLoja) {
+        val atual = _estado.value.pagina ?: return
+        salvarPagina(
+            when (tipo) {
+                TipoImagemLoja.LOGO -> atual.copy(logoPath = null)
+                TipoImagemLoja.CAPA -> atual.copy(capaPath = null)
+            },
+        )
+    }
+
+    /** Frase e cor da capa. */
+    fun salvarCapa(texto: String, cor: CorCapa) {
+        val atual = _estado.value.pagina ?: return
+        salvarPagina(atual.copy(capaTexto = MinhaPagina.textoCapa(texto), capaCor = cor))
+    }
+
+    private fun salvarPagina(nova: PaginaPersonalizada) {
+        val atual = _estado.value.pagina ?: return
+        _estado.update { it.copy(salvandoPagina = true, mensagem = null) }
+        viewModelScope.launch {
+            try {
+                gravarPagina(atual, nova)
+            } catch (e: ErroAmigavel) {
+                _estado.update { it.copy(salvandoPagina = false, mensagem = e.message) }
+            }
+        }
+    }
+
+    private suspend fun gravarPagina(atual: PaginaPersonalizada, nova: PaginaPersonalizada) {
+        repositorio.salvarPagina(nova)
+        _estado.update { it.copy(salvandoPagina = false, pagina = nova, mensagem = "Página atualizada.") }
+        // Imagens trocadas ou removidas: o arquivo antigo sai do armazenamento.
+        listOfNotNull(
+            atual.logoPath?.takeIf { it != nova.logoPath },
+            atual.capaPath?.takeIf { it != nova.capaPath },
+        ).forEach { repositorio.removerImagemLoja(it) }
+    }
+
+    fun urlImagem(caminho: String?): String? = caminho?.let(repositorio::urlImagemLoja)?.ifBlank { null }
+
+    /** Estrela "Destacar" da tabela. O banco confere o limite e se o item está no ar. */
+    fun alternarDestaque(p: PrecoPdv) {
+        val destacar = p.id !in _estado.value.destaques
+        val lojaId = _estado.value.lojaId ?: return
+        viewModelScope.launch {
+            try {
+                repositorio.destacarItem(p.id, destacar)
+                val destaques = repositorio.destaques(pdv.id, lojaId)
+                _estado.update {
+                    it.copy(destaques = destaques, mensagem = if (destacar) "${p.produto} está em destaque." else "${p.produto} saiu do destaque.")
+                }
+            } catch (ex: ErroAmigavel) {
+                _estado.update { it.copy(mensagem = ex.message) }
+            }
+        }
+    }
+
     /** Lê e confere a planilha escolhida e mostra o que entra e o que ficaria fora do limite (nada é gravado ainda). */
     fun abrirPlanilha(bytes: ByteArray, nomeArquivo: String) {
         val lojaId = _estado.value.lojaId ?: return
@@ -376,3 +478,6 @@ class PainelPdvViewModel(
         }
     }
 }
+
+/** Imagem da página da loja: o nome vira o começo do arquivo no armazenamento. */
+enum class TipoImagemLoja(val codigo: String) { LOGO("logo"), CAPA("capa") }

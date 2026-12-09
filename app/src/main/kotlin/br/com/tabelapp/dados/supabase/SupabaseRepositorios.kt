@@ -5,6 +5,7 @@ import br.com.tabelapp.core.Banner
 import br.com.tabelapp.core.BannerDenunciado
 import br.com.tabelapp.core.CadastroPdv
 import br.com.tabelapp.core.ConfigConfianca
+import br.com.tabelapp.core.CorCapa
 import br.com.tabelapp.core.Cotacao
 import br.com.tabelapp.core.DadosReceita
 import br.com.tabelapp.core.ErrosServidor
@@ -25,6 +26,7 @@ import br.com.tabelapp.core.NomeSugerido
 import br.com.tabelapp.core.OrigemLimite
 import br.com.tabelapp.core.PagamentoPendente
 import br.com.tabelapp.core.PaginaLoja
+import br.com.tabelapp.core.PaginaPersonalizada
 import br.com.tabelapp.core.PdvAdmin
 import br.com.tabelapp.core.PdvPendente
 import br.com.tabelapp.core.Planilha
@@ -443,6 +445,18 @@ class SupabaseCotacoesRepositorio(private val supabase: SupabaseClient) : Cotaco
         }).decodeAs<Boolean>()
     }
 }
+
+@Serializable
+private data class MinhaPaginaDto(
+    val slug: String? = null,
+    @SerialName("logo_path") val logoPath: String? = null,
+    @SerialName("capa_path") val capaPath: String? = null,
+    @SerialName("capa_texto") val capaTexto: String? = null,
+    @SerialName("capa_cor") val capaCor: String? = null,
+)
+
+@Serializable
+private data class DestaqueDto(@SerialName("cotacao_id") val cotacaoId: String)
 
 @Serializable
 private data class ConfigDto(val chave: String, val valor: JsonElement)
@@ -894,6 +908,55 @@ class SupabasePdvRepositorio(
                 PromocaoPdv(it.id, it.titulo, it.descricao, it.link, it.artePath, it.palavrasChave, it.status,
                     it.contratadas, it.exibidas, it.pagamentoPendenteId, it.valorPendente, it.visualizacoesPendentes)
             }
+    }
+
+    override suspend fun minhaPagina(lojaId: String): PaginaPersonalizada = traduzindoErros {
+        val d = supabase.postgrest.rpc("minha_pagina", buildJsonObject { put("p_loja_id", lojaId) })
+            .decodeList<MinhaPaginaDto>().firstOrNull()
+        PaginaPersonalizada(
+            lojaId = lojaId, slug = d?.slug, logoPath = d?.logoPath, capaPath = d?.capaPath,
+            capaTexto = d?.capaTexto, capaCor = CorCapa.doCodigo(d?.capaCor),
+        )
+    }
+
+    override suspend fun salvarPagina(pagina: PaginaPersonalizada) = traduzindoErros {
+        supabase.postgrest.rpc("pdv_salvar_pagina", buildJsonObject {
+            put("p_loja_id", pagina.lojaId)
+            put("p_logo_path", pagina.logoPath)
+            put("p_capa_path", pagina.capaPath)
+            put("p_capa_texto", pagina.capaTexto)
+            put("p_capa_cor", pagina.capaCor.codigo)
+        })
+        Unit
+    }
+
+    override suspend fun enviarImagemLoja(lojaId: String, tipo: String, jpeg: ByteArray): String = traduzindoErros {
+        // A regra do bucket público "lojas" exige a pasta da própria loja. Nome novo a cada envio:
+        // a imagem nova aparece na hora, sem ficar presa em cache.
+        val caminho = "$lojaId/$tipo-${java.util.UUID.randomUUID()}.jpg"
+        supabase.storage.from("lojas").upload(caminho, jpeg) { upsert = false }
+        caminho
+    }
+
+    override suspend fun removerImagemLoja(caminho: String) {
+        runCatching { supabase.storage.from("lojas").delete(caminho) }
+    }
+
+    override fun urlImagemLoja(caminho: String): String = supabase.storage.from("lojas").publicUrl(caminho)
+
+    override suspend fun destaques(pdvId: String, lojaId: String): Set<String> = traduzindoErros {
+        supabase.postgrest.rpc("meus_destaques", buildJsonObject {
+            put("p_pdv_id", pdvId)
+            put("p_loja_id", lojaId)
+        }).decodeList<DestaqueDto>().map { it.cotacaoId }.toSet()
+    }
+
+    override suspend fun destacarItem(precoId: String, destacar: Boolean) = traduzindoErros {
+        supabase.postgrest.rpc("pdv_destacar_item", buildJsonObject {
+            put("p_cotacao_id", precoId)
+            put("p_destacar", destacar)
+        })
+        Unit
     }
 
     override suspend fun enviarArte(pdvId: String, jpeg: ByteArray): String = traduzindoErros {

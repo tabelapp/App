@@ -26,10 +26,12 @@ import br.com.tabelapp.core.LojaSemLocal
 import br.com.tabelapp.core.MapaPrecos
 import br.com.tabelapp.core.MeuPdv
 import br.com.tabelapp.core.MinhaNota
+import br.com.tabelapp.core.MinhaPagina
 import br.com.tabelapp.core.MinhasNotas
 import br.com.tabelapp.core.NomeSugerido
 import br.com.tabelapp.core.PagamentoPendente
 import br.com.tabelapp.core.PaginaLoja
+import br.com.tabelapp.core.PaginaPersonalizada
 import br.com.tabelapp.core.PdvAdmin
 import br.com.tabelapp.core.PdvPendente
 import br.com.tabelapp.core.Planilha
@@ -229,6 +231,9 @@ class DemoBanco {
     val planosPagos = mutableMapOf<String, Pair<String, LocalDate>>()
     val testes = mutableMapOf<String, LocalDate>()
     val pausados = mutableSetOf<String>()
+    /** Minha página: personalização por loja e itens em destaque. */
+    val paginas = mutableMapOf<String, PaginaPersonalizada>()
+    val destaques = mutableSetOf<String>()
     val denuncias = mutableSetOf<String>()
     /** Preços removidos pelo Admin na demonstração. */
     val removidos = mutableSetOf<String>()
@@ -377,7 +382,13 @@ class DemoPdvRepositorio(private val banco: DemoBanco) : PdvRepositorio {
                 throw ErroAmigavel(ErrosServidor.traduzir("limite_catalogo"), codigo = "limite_catalogo")
             }
         }
-        if (pausar) banco.pausados += precoId else banco.pausados -= precoId
+        // Pausado sai das ofertas em destaque (igual ao banco).
+        if (pausar) {
+            banco.pausados += precoId
+            banco.destaques -= precoId
+        } else {
+            banco.pausados -= precoId
+        }
     }
 
     override suspend fun planosPdvs(busca: String?): List<PlanoPdvAdmin> =
@@ -436,6 +447,49 @@ class DemoPdvRepositorio(private val banco: DemoBanco) : PdvRepositorio {
     override suspend fun promocoes(pdvId: String): List<PromocaoPdv> = banco.promocoesDemo.filter { it.first == pdvId }.map { it.second }
 
     override suspend fun enviarArte(pdvId: String, jpeg: ByteArray): String = "$pdvId/demo-${UUID.randomUUID()}.jpg"
+
+    override suspend fun minhaPagina(lojaId: String): PaginaPersonalizada {
+        delay(150)
+        return banco.paginas[lojaId] ?: PaginaPersonalizada(lojaId, slug = "loja-demo")
+    }
+
+    override suspend fun salvarPagina(pagina: PaginaPersonalizada) {
+        delay(200)
+        if ((pagina.capaTexto?.length ?: 0) > MinhaPagina.MAX_TEXTO_CAPA) {
+            throw ErroAmigavel(ErrosServidor.traduzir("capa_texto_longo"))
+        }
+        banco.paginas[pagina.lojaId] = pagina.copy(slug = banco.paginas[pagina.lojaId]?.slug ?: "loja-demo")
+    }
+
+    /** Na demonstração não há servidor de imagens: a página mostra o logo/capa como "enviados". */
+    override suspend fun enviarImagemLoja(lojaId: String, tipo: String, jpeg: ByteArray): String {
+        delay(300)
+        return "$lojaId/$tipo-demo-${UUID.randomUUID()}.jpg"
+    }
+
+    override suspend fun removerImagemLoja(caminho: String) = Unit
+
+    override fun urlImagemLoja(caminho: String): String = ""
+
+    override suspend fun destaques(pdvId: String, lojaId: String): Set<String> =
+        banco.precosPdv.filter { it.lojaId == lojaId && it.id in banco.destaques }.map { it.id }.toSet()
+
+    override suspend fun destacarItem(precoId: String, destacar: Boolean) {
+        delay(150)
+        val item = banco.precosPdv.firstOrNull { it.id == precoId } ?: throw ErroAmigavel("Produto não encontrado.")
+        if (!destacar) {
+            banco.destaques -= precoId
+            return
+        }
+        val pdvId = banco.pdvs.firstOrNull { "loja-${it.meu.id}" == item.lojaId }?.meu?.id.orEmpty()
+        val precos = precos(pdvId, item.lojaId)
+        val estado = precos.firstOrNull { it.id == precoId }?.estado ?: EstadoItem.VENCIDO
+        if (!MinhaPagina.podeDestacar(estado)) throw ErroAmigavel(ErrosServidor.traduzir("item_fora_do_ar"))
+        if (!MinhaPagina.temLugar(precos, banco.destaques - precoId)) {
+            throw ErroAmigavel(ErrosServidor.traduzir("limite_destaques"), codigo = "limite_destaques")
+        }
+        banco.destaques += precoId
+    }
 
     override suspend fun adminCriarBanner(
         pdvId: String, titulo: String, descricao: String?, link: String?, palavrasChave: List<String>, visualizacoes: Int,
