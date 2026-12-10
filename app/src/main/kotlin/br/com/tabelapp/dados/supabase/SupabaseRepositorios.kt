@@ -37,6 +37,7 @@ import br.com.tabelapp.core.PrecoPdv
 import br.com.tabelapp.core.PromocaoPdv
 import br.com.tabelapp.core.RascunhoNf
 import br.com.tabelapp.core.ResultadoImportacao
+import br.com.tabelapp.core.Logomarca
 import br.com.tabelapp.core.StatusCatalogo
 import br.com.tabelapp.core.StatusPdv
 import br.com.tabelapp.core.SugestaoProduto
@@ -1012,13 +1013,32 @@ class SupabasePdvRepositorio(
 
     override suspend fun enviarLogo(pdvId: String, jpeg: ByteArray) = traduzindoErros {
         // A regra do bucket público "logos" exige a pasta do próprio PDV.
+        val pasta = supabase.storage.from("logos")
         val caminho = "$pdvId/logo-${java.util.UUID.randomUUID()}.jpg"
-        supabase.storage.from("logos").upload(caminho, jpeg) { upsert = false }
+        try {
+            pasta.upload(caminho, jpeg) { upsert = false }
+        } catch (e: RestException) {
+            // Pasta recusou o arquivo (tamanho ou formato): mensagem própria, sem "tentar de novo".
+            Logomarca.recusa(listOfNotNull(e.error, e.description, e.message).joinToString(" "), e.statusCode)
+                ?.let { throw ErroAmigavel(it, e, codigo = "logomarca_recusada") }
+            throw e
+        }
         supabase.postgrest.rpc("definir_logo", buildJsonObject {
             put("p_pdv_id", pdvId)
             put("p_caminho", caminho)
         })
+        // A nova já vale; as anteriores sobram na pasta e são apagadas. Falha aqui não atrapalha o PDV.
+        runCatching {
+            val nomes = pasta.list(pdvId).map { it.name }
+            Logomarca.paraApagar(pdvId, nomes, caminho).takeIf { it.isNotEmpty() }?.let { pasta.delete(it) }
+        }
         Unit
+    }
+
+    override suspend fun minhaLogomarca(pdvId: String): ByteArray? = traduzindoErros {
+        val caminho = supabase.postgrest.rpc("minha_logomarca", buildJsonObject { put("p_pdv_id", pdvId) })
+            .decodeAs<String?>()?.takeIf { it.isNotBlank() } ?: return@traduzindoErros null
+        supabase.storage.from("logos").downloadPublic(caminho)
     }
 
     override suspend fun definirHorario(lojaId: String, horario: String?) = traduzindoErros {

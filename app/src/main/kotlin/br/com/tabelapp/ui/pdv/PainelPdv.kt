@@ -127,11 +127,11 @@ fun PainelPdv(
         vm.usarLocalizacaoDoCelular()
     }
     val escopo = rememberCoroutineScope()
-    // Logo da loja: escolhe na galeria, reduz (lado maior até 512 px) e envia.
+    // Logomarca da loja: escolhe na galeria, reduz (lado maior até 512 px) e envia.
     val seletorLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) escopo.launch {
-            withContext(Dispatchers.Default) { container.imagens.jpegReduzido(uri, ladoMaximo = 512, qualidade = 85) }
-                ?.let(vm::enviarLogo)
+            val jpeg = withContext(Dispatchers.Default) { container.imagens.jpegReduzido(uri, ladoMaximo = 512, qualidade = 85) }
+            if (jpeg != null) vm.enviarLogo(jpeg) else vm.logomarcaIlegivel()
         }
     }
     val seletorPlanilha = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -146,8 +146,8 @@ fun PainelPdv(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(estado.nomeFantasia, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f))
+                    // Logomarca (48 dp) à esquerda do nome; sem logomarca, só o nome.
+                    NomeComLogomarca(estado.nomeFantasia, estado.logomarca, Modifier.weight(1f))
                     if (estado.loja != null) {
                         TextButton(onClick = { editandoCadastro = true }) {
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -188,10 +188,13 @@ fun PainelPdv(
                 }
             }
         }
-        // Vitrine pública: link para o PDV mandar aos clientes, e a logo que aparece nela.
+        // Vitrine pública: link para o PDV mandar aos clientes, e a logomarca que aparece nela.
         if (!anunciante) {
             item {
                 CartaoVitrine(
+                    nomeLoja = estado.nomeFantasia,
+                    logomarca = estado.logomarca,
+                    envio = estado.envioLogomarca,
                     aoCompartilhar = {
                         vm.linkDaVitrine { slug ->
                             if (slug == null) {
@@ -201,7 +204,8 @@ fun PainelPdv(
                             }
                         }
                     },
-                    aoEnviarLogo = { seletorLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    aoEnviarLogomarca = { seletorLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    aoTentarDeNovo = vm::tentarLogomarcaDeNovo,
                 )
             }
         }
@@ -688,28 +692,6 @@ private fun CartaoModoRede(ligado: Boolean, redeCom: List<MeuPdv>, aoMudar: (Boo
             }
             Spacer(Modifier.width(12.dp))
             Switch(checked = ligado, onCheckedChange = aoMudar)
-        }
-    }
-}
-
-/** Vitrine pública: compartilhar o link com os clientes e enviar a logo da loja. */
-@Composable
-private fun CartaoVitrine(aoCompartilhar: () -> Unit, aoEnviarLogo: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Minha vitrine", fontWeight = FontWeight.Bold)
-            Text(
-                "Uma página com os seus preços e ofertas para mandar aos clientes pelo WhatsApp. " +
-                    "Marque com a estrelinha os itens que entram nas ofertas.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = aoCompartilhar, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Compartilhar minha vitrine")
-            }
-            OutlinedButton(onClick = aoEnviarLogo, modifier = Modifier.fillMaxWidth()) { Text("Enviar a logo da loja") }
         }
     }
 }

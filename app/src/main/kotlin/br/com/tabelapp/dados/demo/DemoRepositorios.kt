@@ -227,6 +227,8 @@ class DemoBanco {
     val precosPdv = mutableListOf<PrecoPdv>()
     var nomeDemoDecidido = false
     val lojasEditadas = mutableMapOf<String, LojaPdv>()
+    /** Logomarca enviada na demonstração (só na memória). */
+    val logomarcas = mutableMapOf<String, ByteArray>()
     val promocoesDemo = mutableListOf<Pair<String, PromocaoPdv>>()
     /** Plano pago (código e validade) e teste grátis por PDV, e os itens pausados pelo PDV. */
     val planosPagos = mutableMapOf<String, Pair<String, LocalDate>>()
@@ -384,7 +386,10 @@ class DemoPdvRepositorio(private val banco: DemoBanco) : PdvRepositorio {
 
     override suspend fun enviarLogo(pdvId: String, jpeg: ByteArray) {
         delay(300)
+        banco.logomarcas[pdvId] = jpeg
     }
+
+    override suspend fun minhaLogomarca(pdvId: String): ByteArray? = banco.logomarcas[pdvId]
 
     override suspend fun definirHorario(lojaId: String, horario: String?) {
         val atual = lojas(lojaId.removePrefix("loja-")).firstOrNull() ?: return

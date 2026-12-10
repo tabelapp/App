@@ -59,8 +59,14 @@ interface PdvRepositorio {
     /** Estrelinha: o item vira oferta na vitrine. */
     suspend fun destacarItem(precoId: String, destacar: Boolean)
 
-    /** Envia a logo (JPEG já reduzido) e grava no cadastro. */
+    /**
+     * Envia a logomarca (JPEG já reduzido), grava no cadastro e apaga as anteriores da pasta.
+     * Recusa da pasta "logos" (tamanho ou formato) vem com a mensagem certa em [ErroAmigavel].
+     */
     suspend fun enviarLogo(pdvId: String, jpeg: ByteArray)
+
+    /** A logomarca atual (bytes da imagem) para a prévia no painel; null = sem logomarca. */
+    suspend fun minhaLogomarca(pdvId: String): ByteArray?
 
     /** Horário de funcionamento da loja (texto livre; vazio = tira). */
     suspend fun definirHorario(lojaId: String, horario: String?)

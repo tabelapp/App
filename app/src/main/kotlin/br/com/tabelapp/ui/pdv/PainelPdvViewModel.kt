@@ -12,6 +12,7 @@ import br.com.tabelapp.core.PrecoPdv
 import br.com.tabelapp.core.PromocaoPdv
 import br.com.tabelapp.core.RascunhoPreco
 import br.com.tabelapp.core.ResultadoImportacao
+import br.com.tabelapp.core.Logomarca
 import br.com.tabelapp.core.StatusCatalogo
 import br.com.tabelapp.core.Texto
 import br.com.tabelapp.core.TipoEmpresa
@@ -59,6 +60,9 @@ data class EstadoPainel(
     val localizando: Set<String> = emptySet(),
     /** Lojas cujo endereço o mapa não achou (o dono pode usar "Estou na loja"). */
     val naoAchadas: Set<String> = emptySet(),
+    /** Logomarca atual (bytes da imagem) para a prévia; null = sem logomarca. */
+    val logomarca: ByteArray? = null,
+    val envioLogomarca: EnvioLogomarca = EnvioLogomarca.Parado,
 ) {
     val loja: LojaPdv? get() = lojas.firstOrNull { it.id == lojaId }
 
@@ -72,6 +76,15 @@ data class EstadoPainel(
             if (r.produto.isBlank()) return null
             return precos.none { Texto.normalizar(it.produto) == Texto.normalizar(r.produto) }
         }
+}
+
+/** Envio da logomarca: o cartão mostra cada etapa (o botão só desabilita enquanto envia). */
+sealed interface EnvioLogomarca {
+    data object Parado : EnvioLogomarca
+    data object Enviando : EnvioLogomarca
+    /** Fica visível até o PDV sair da tela. */
+    data object Recebida : EnvioLogomarca
+    data class Erro(val mensagem: String, val podeTentarDeNovo: Boolean) : EnvioLogomarca
 }
 
 /** Prévia da planilha: linhas válidas, erros e o que ficaria fora do limite do plano. */
@@ -95,8 +108,20 @@ class PainelPdvViewModel(
     private val _estado = MutableStateFlow(EstadoPainel(nomeFantasia = pdv.nomeFantasia, site = pdv.site))
     val estado: StateFlow<EstadoPainel> = _estado.asStateFlow()
 
+    /** Última imagem escolhida: "Tentar de novo" reenvia sem pedir para escolher outra vez. */
+    private var ultimaLogomarca: ByteArray? = null
+
     init {
         carregar()
+        if (pdv.tipo != TipoEmpresa.ANUNCIANTE) carregarLogomarca()
+    }
+
+    private fun carregarLogomarca() {
+        viewModelScope.launch {
+            // Sem a prévia o painel funciona igual: falha aqui não vira erro na tela.
+            val bytes = try { repositorio.minhaLogomarca(pdv.id) } catch (e: ErroAmigavel) { null }
+            _estado.update { if (it.envioLogomarca == EnvioLogomarca.Parado) it.copy(logomarca = bytes) else it }
+        }
     }
 
     fun carregar() {
@@ -313,16 +338,34 @@ class PainelPdvViewModel(
         }
     }
 
-    /** Logo da loja (JPEG já reduzido). */
+    /** Logomarca da loja (JPEG já reduzido). Um envio por vez; a prévia troca assim que termina. */
     fun enviarLogo(jpeg: ByteArray) {
+        if (_estado.value.envioLogomarca == EnvioLogomarca.Enviando) return
+        ultimaLogomarca = jpeg
+        _estado.update { it.copy(envioLogomarca = EnvioLogomarca.Enviando) }
         viewModelScope.launch {
             try {
                 repositorio.enviarLogo(pdv.id, jpeg)
-                _estado.update { it.copy(mensagem = "Logo atualizada. Ela aparece na sua vitrine.") }
+                _estado.update { it.copy(logomarca = jpeg, envioLogomarca = EnvioLogomarca.Recebida) }
             } catch (ex: ErroAmigavel) {
-                _estado.update { it.copy(mensagem = if (ex.tipo == null) ex.message else Erros.texto(TipoErro.FALHA_UPLOAD_FOTO)) }
+                val recusada = ex.codigo == "logomarca_recusada"
+                _estado.update {
+                    it.copy(envioLogomarca = EnvioLogomarca.Erro(
+                        if (recusada) ex.message ?: Logomarca.ERRO_ENVIO else Logomarca.ERRO_ENVIO,
+                        podeTentarDeNovo = !recusada,
+                    ))
+                }
             }
         }
+    }
+
+    fun tentarLogomarcaDeNovo() {
+        ultimaLogomarca?.let(::enviarLogo)
+    }
+
+    /** A imagem escolhida não pôde ser lida (formato estranho ou arquivo corrompido). */
+    fun logomarcaIlegivel() {
+        _estado.update { it.copy(envioLogomarca = EnvioLogomarca.Erro(Logomarca.ERRO_LEITURA, podeTentarDeNovo = false)) }
     }
 
     /**
