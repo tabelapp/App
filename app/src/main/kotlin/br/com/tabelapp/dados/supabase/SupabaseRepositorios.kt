@@ -1,6 +1,8 @@
 package br.com.tabelapp.dados.supabase
 
 import androidx.compose.runtime.Composable
+import br.com.tabelapp.core.OpcaoPedido
+import br.com.tabelapp.core.PdvPedidoWhatsApp
 import br.com.tabelapp.core.Banner
 import br.com.tabelapp.core.BannerDenunciado
 import br.com.tabelapp.core.CadastroPdv
@@ -593,6 +595,20 @@ private data class MeuPdvDto(
 private data class VitrineDto(val slug: String? = null)
 
 @Serializable
+private data class OpcaoPedidoDto(
+    val ligada: Boolean = false,
+    @SerialName("tem_whatsapp") val temWhatsapp: Boolean = false,
+    @SerialName("plano_permite") val planoPermite: Boolean = true,
+)
+
+@Serializable
+private data class PdvPedidoWhatsAppDto(
+    val id: String,
+    @SerialName("nome_fantasia") val nomeFantasia: String,
+    @SerialName("tem_whatsapp") val temWhatsapp: Boolean = false,
+)
+
+@Serializable
 private data class LojaPdvDto(
     val id: String,
     val nome: String? = null,
@@ -1039,6 +1055,25 @@ class SupabasePdvRepositorio(
         val caminho = supabase.postgrest.rpc("minha_logomarca", buildJsonObject { put("p_pdv_id", pdvId) })
             .decodeAs<String?>()?.takeIf { it.isNotBlank() } ?: return@traduzindoErros null
         supabase.storage.from("logos").downloadPublic(caminho)
+    }
+
+    override suspend fun opcaoPedido(pdvId: String): OpcaoPedido = traduzindoErros {
+        supabase.postgrest.rpc("minha_opcao_pedido", buildJsonObject { put("p_pdv_id", pdvId) })
+            .decodeList<OpcaoPedidoDto>().firstOrNull()
+            ?.let { OpcaoPedido(it.ligada, it.temWhatsapp, it.planoPermite) } ?: OpcaoPedido()
+    }
+
+    override suspend fun definirPedidoWhatsApp(pdvId: String, ligar: Boolean) = traduzindoErros {
+        supabase.postgrest.rpc("definir_pedido_whatsapp", buildJsonObject {
+            put("p_pdv_id", pdvId)
+            put("p_ligar", ligar)
+        })
+        Unit
+    }
+
+    override suspend fun pdvsComPedidoWhatsApp(): List<PdvPedidoWhatsApp> = traduzindoErros {
+        supabase.postgrest.rpc("admin_pdvs_pedido_whatsapp")
+            .decodeList<PdvPedidoWhatsAppDto>().map { PdvPedidoWhatsApp(it.id, it.nomeFantasia, it.temWhatsapp) }
     }
 
     override suspend fun definirHorario(lojaId: String, horario: String?) = traduzindoErros {
