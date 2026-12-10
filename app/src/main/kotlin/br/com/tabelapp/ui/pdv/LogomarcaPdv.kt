@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import br.com.tabelapp.core.Logomarca
@@ -71,7 +70,7 @@ internal fun LogomarcaCirculo(imagem: ImageBitmap, nomeLoja: String, tamanho: Dp
 
 /**
  * Topo do painel ("Meu negócio"): logomarca pequena (48 dp) à esquerda do nome. Sem logomarca,
- * só o nome, como antes. Nome longo quebra em até duas linhas sem empurrar a logomarca.
+ * só o nome, como antes. Nome longo quebra em linhas (sem cortar) e não empurra a logomarca.
  */
 @Composable
 internal fun NomeComLogomarca(nome: String, logomarca: ByteArray?, modifier: Modifier = Modifier) {
@@ -85,8 +84,6 @@ internal fun NomeComLogomarca(nome: String, logomarca: ByteArray?, modifier: Mod
             nome,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
     }

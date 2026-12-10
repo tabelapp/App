@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -80,8 +82,10 @@ class LogomarcaPdvTest {
                     Row {
                         estados.forEach { (nome, e) ->
                             val logomarca = if (nome == "recebida") jpeg else e.first
+                            // Como no app: o painel fica sobre o fundo da tela (cores do tema).
+                            Surface(Modifier.width(360.dp).testTag(nome), color = MaterialTheme.colorScheme.background) {
                             Column(
-                                Modifier.width(360.dp).background(Color(0xFF16171C)).padding(16.dp).testTag(nome),
+                                Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 NomeComLogomarca(if (nome == "sem") "Mercado Quitandinha" else nomeLongo, logomarca)
@@ -89,6 +93,7 @@ class LogomarcaPdvTest {
                                     nomeLoja = nomeLongo, logomarca = logomarca, envio = e.second,
                                     aoCompartilhar = {}, aoEnviarLogomarca = {}, aoTentarDeNovo = { tentativas[0]++ },
                                 )
+                            }
                             }
                         }
                     }
@@ -101,7 +106,7 @@ class LogomarcaPdvTest {
     @Test fun `estados do envio e botao so desabilita enquanto envia`() {
         val tentativas = IntArray(1)
         desenhar(1f, tentativas)
-        regra.onNodeWithText(Logomarca.SEM_LOGOMARCA, useUnmergedTree = true).assertExists()
+        assertEquals(3, regra.onAllNodesWithText(Logomarca.SEM_LOGOMARCA, useUnmergedTree = true).fetchSemanticsNodes().size)
         regra.onNodeWithText(Logomarca.ENVIANDO, useUnmergedTree = true).assertExists()
         regra.onNodeWithText(Logomarca.RECEBIDA, useUnmergedTree = true).assertExists()
         regra.onNodeWithText(Logomarca.ERRO_ENVIO, useUnmergedTree = true).assertExists()
