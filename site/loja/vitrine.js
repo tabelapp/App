@@ -57,7 +57,7 @@
     if (l.logo_path) {
       const img = el('img', 'logo');
       img.src = publico('logos', l.logo_path);
-      img.alt = `Logo da ${l.nome}`;
+      img.alt = `Logomarca da ${l.nome}`;
       img.width = 64; img.height = 64;
       linha.append(img);
     } else {

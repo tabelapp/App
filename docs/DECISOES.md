@@ -544,3 +544,19 @@ Decisão do fundador, por causa da política de pagamentos da Google Play:
 - **Banco:** só o interruptor e as funções `vitrine_pedido_liberado(slug)` (site) e `pedido_liberado(loja)` (app),
   que respondem sim ou não. Nenhuma função existente mudou (o app 1.0.5 segue igual), nenhuma tabela nova.
   Sem pedido liberado, ou loja sem WhatsApp, a vitrine fica como na Fase 1.
+
+## Logomarca do PDV no app (versão 1.0.6, 10/12/2026)
+
+- **"Meu negócio":** a logomarca (círculo de 48 dp) fica no alto, à esquerda do nome da loja aberta. Sem logomarca,
+  só o nome, como antes. Nome longo quebra em linhas sem cortar e sem empurrar a logomarca.
+- **Cartão "Minha vitrine":** prévia em círculo (72 dp), igual à vitrine web; sem logomarca, "Sem logomarca ainda".
+- **Envio com confirmação:** "Enviando a logomarca..." com o botão desabilitado (um envio por vez); ao terminar, a
+  prévia troca na hora e a faixa verde "Logomarca recebida! Ela já aparece na sua vitrine." fica no cartão até sair
+  da tela. Falha de rede: faixa vermelha com "Tentar de novo" (reenvia a mesma imagem). Recusa da pasta: mensagem
+  própria (grande demais ou formato não aceito). Imagem ilegível: "Escolha outra".
+- **Palavra "logomarca"** em tudo que o usuário vê (app e texto alternativo da imagem na vitrine). Nomes internos
+  (`logo_path`, pasta `logos`, `enviarLogo`) continuam iguais.
+- **Troca apaga a anterior:** depois de gravar a nova no cadastro, o app apaga os outros arquivos da pasta
+  `logos/<pdv>/` (a regra `logos_escrita` só deixa o dono mexer na própria pasta). Falha na limpeza não atrapalha.
+- **Banco** (migração `20261210003800_logomarca.sql`): função `minha_logomarca(pdv)` (só o dono) e os limites da
+  pasta `logos` registrados (1 MB; PNG, JPEG ou WEBP — já eram assim no painel do Supabase).

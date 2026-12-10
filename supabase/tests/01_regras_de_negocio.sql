@@ -2140,4 +2140,26 @@ end $$;
 reset role;
 update public.pdvs set status = 'aprovado' where id = '10000000-0000-4000-a000-000000000002';
 
+\echo '== Logomarca do PDV: o dono vê a atual; ninguém mais'
+update public.pdvs set logo_path = '10000000-0000-4000-a000-000000000002/logo-nova.jpg' where id = '10000000-0000-4000-a000-000000000002';
+set role anon;
+select pg_temp.espera_erro($q$select public.minha_logomarca('10000000-0000-4000-a000-000000000002')$q$, 'permission denied');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
+do $$ begin
+  assert public.minha_logomarca('10000000-0000-4000-a000-000000000002') = '10000000-0000-4000-a000-000000000002/logo-nova.jpg';
+  -- Trocar e tirar pelo definir_logo (o app chama depois de enviar o arquivo).
+  perform public.definir_logo('10000000-0000-4000-a000-000000000002', '10000000-0000-4000-a000-000000000002/logo-2.jpg');
+  assert public.minha_logomarca('10000000-0000-4000-a000-000000000002') = '10000000-0000-4000-a000-000000000002/logo-2.jpg';
+  perform public.definir_logo('10000000-0000-4000-a000-000000000002', null);
+  assert public.minha_logomarca('10000000-0000-4000-a000-000000000002') is null;
+end $$;
+set request.jwt.claim.sub = 'a0000000-0000-4000-a000-00000000000a';
+do $$ begin
+  assert public.minha_logomarca('10000000-0000-4000-a000-000000000002') is null, 'outro usuário não vê';
+end $$;
+reset role;
+update public.pdvs set logo_path = null where id = '10000000-0000-4000-a000-000000000002';
+
 \echo 'OK — todos os testes do banco passaram'
