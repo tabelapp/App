@@ -65,4 +65,18 @@ class PedidoWhatsAppTest {
         assertNull(PedidoWhatsApp.numero("123"))
         assertNull(PedidoWhatsApp.numero(null))
     }
+
+    /** Os mesmos casos que o teste do banco usa (_whatsapp_valido): app e banco concordam sobre qual número vale. */
+    @Test fun `mesma regra de numero valido que o banco`() {
+        val arquivo = java.io.File("../supabase/tests/casos_whatsapp.csv")
+        assertTrue(arquivo.exists(), "casos_whatsapp.csv não encontrado em ${arquivo.absolutePath}")
+        val casos = arquivo.readLines().drop(1).filter { it.isNotBlank() }.map { linha ->
+            val partes = linha.split(';')
+            partes[0] to partes[1].trim().toBooleanStrict()
+        }
+        assertTrue(casos.size >= 10)
+        for ((numero, valido) in casos) {
+            assertEquals(valido, PedidoWhatsApp.numero(numero) != null, "número \"$numero\"")
+        }
+    }
 }

@@ -2090,6 +2090,9 @@ update public.pdvs set status = 'aprovado' where id = '10000000-0000-4000-a000-0
 delete from public.cotacoes where produto in ('Vitrine Arroz Teste 5kg', 'Vitrine Pausado Teste');
 
 \echo '== Fase 2: pedido pelo WhatsApp (só o interruptor de plano; nada do pedido é gravado)'
+-- (Desde a pré-venda opcional, a lista também exige a opção do PDV e o WhatsApp da loja.)
+update public.lojas set whatsapp = '(24) 98802-9067' where id = '20000000-0000-4000-a000-000000000003';
+update public.pdvs set aceita_pedido_whatsapp = true where id = '10000000-0000-4000-a000-000000000002';
 -- Fase 2: pedido pelo WhatsApp. Só um interruptor; nada do pedido é gravado.
 set role anon;
 do $$ begin
@@ -2161,5 +2164,109 @@ do $$ begin
 end $$;
 reset role;
 update public.pdvs set logo_path = null where id = '10000000-0000-4000-a000-000000000002';
+
+\echo '== Pré-venda opcional por PDV: opção do dono + interruptor geral + WhatsApp válido'
+-- Mesma regra de número válido do app (PedidoWhatsApp.numero): casos em supabase/tests/casos_whatsapp.csv,
+-- lidos também pelo teste do app (PedidoWhatsAppTest).
+-- (scripts/testar-banco.sh carrega o arquivo em public._teste_casos_whatsapp antes dos testes.)
+do $$
+declare c record;
+begin
+  assert (select count(*) from public._teste_casos_whatsapp) >= 10, 'casos de WhatsApp carregados';
+  for c in select * from public._teste_casos_whatsapp loop
+    assert public._whatsapp_valido(c.numero) = c.valido, format('número %L: esperado %s', c.numero, c.valido);
+  end loop;
+end $$;
+-- Padrão: desligada (inclusive lojas já cadastradas).
+do $$ begin
+  assert (select bool_and(not aceita_pedido_whatsapp) from public.pdvs where id <> '10000000-0000-4000-a000-000000000002');
+  assert (select column_default from information_schema.columns
+          where table_name = 'pdvs' and column_name = 'aceita_pedido_whatsapp') = 'false';
+end $$;
+update public.pdvs set aceita_pedido_whatsapp = false where id = '10000000-0000-4000-a000-000000000002';
+update public.configuracao_app set valor = '"todos"' where chave = 'pedido_whatsapp';
+update public.lojas set whatsapp = null where id = '20000000-0000-4000-a000-000000000003';
+-- Anônimo: não liga, não lê a situação, não vê a lista do Admin.
+set role anon;
+select pg_temp.espera_erro($q$select public.definir_pedido_whatsapp('10000000-0000-4000-a000-000000000002', true)$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.minha_opcao_pedido('10000000-0000-4000-a000-000000000002')$q$, 'permission denied');
+select pg_temp.espera_erro($q$select * from public.admin_pdvs_pedido_whatsapp()$q$, 'permission denied');
+do $$ begin
+  assert not public.vitrine_pedido_liberado('quitandinha'), 'desligada: sem lista';
+end $$;
+reset role;
+-- Dono sem WhatsApp: não liga.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
+select pg_temp.espera_erro($q$select public.definir_pedido_whatsapp('10000000-0000-4000-a000-000000000002', true)$q$, 'sem_whatsapp');
+do $$ begin
+  assert (select not ligada and not tem_whatsapp from public.minha_opcao_pedido('10000000-0000-4000-a000-000000000002'));
+end $$;
+reset role;
+-- Telefone fixo no campo telefone não conta; número curto no WhatsApp também não.
+update public.lojas set whatsapp = '98802-9067', telefone = '(24) 2222-0003' where id = '20000000-0000-4000-a000-000000000003';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
+select pg_temp.espera_erro($q$select public.definir_pedido_whatsapp('10000000-0000-4000-a000-000000000002', true)$q$, 'sem_whatsapp');
+reset role;
+-- Com WhatsApp válido: o dono liga; outro usuário não mexe.
+update public.lojas set whatsapp = '(24) 98802-9067' where id = '20000000-0000-4000-a000-000000000003';
+set role authenticated;
+set request.jwt.claim.sub = 'a0000000-0000-4000-a000-00000000000a';
+select pg_temp.espera_erro($q$select public.definir_pedido_whatsapp('10000000-0000-4000-a000-000000000002', true)$q$, 'sem_permissao');
+do $$ begin
+  assert (select count(*) from public.minha_opcao_pedido('10000000-0000-4000-a000-000000000002')) = 0, 'outro usuário não vê';
+end $$;
+select pg_temp.espera_erro($q$select * from public.admin_pdvs_pedido_whatsapp()$q$, 'sem_permissao');
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
+do $$ begin
+  assert public.definir_pedido_whatsapp('10000000-0000-4000-a000-000000000002', true);
+  assert (select ligada and tem_whatsapp and plano_permite from public.minha_opcao_pedido('10000000-0000-4000-a000-000000000002'));
+end $$;
+reset role;
+set role anon;
+do $$ begin
+  assert public.vitrine_pedido_liberado('quitandinha'), 'ligada + todos + WhatsApp: lista';
+  assert public.pedido_liberado('20000000-0000-4000-a000-000000000003');
+end $$;
+reset role;
+-- Interruptor geral continua sendo a chave: "nenhum" desliga; "pagos" segue o plano.
+update public.configuracao_app set valor = '"nenhum"' where chave = 'pedido_whatsapp';
+set role anon;
+do $$ begin
+  assert not public.vitrine_pedido_liberado('quitandinha');
+  assert not public.pedido_liberado('20000000-0000-4000-a000-000000000003');
+end $$;
+reset role;
+update public.configuracao_app set valor = '"pagos"' where chave = 'pedido_whatsapp';
+do $$ begin
+  assert public.vitrine_pedido_liberado('quitandinha') = (select public._plano_efetivo(p) <> 'gratis' from public.pdvs p where slug = 'quitandinha');
+end $$;
+update public.configuracao_app set valor = '"todos"' where chave = 'pedido_whatsapp';
+-- O dono tira o WhatsApp depois de ligar: a lista some (a opção fica guardada).
+update public.lojas set whatsapp = '' where id = '20000000-0000-4000-a000-000000000003';
+set role anon;
+do $$ begin
+  assert not public.vitrine_pedido_liberado('quitandinha');
+  assert not public.pedido_liberado('20000000-0000-4000-a000-000000000003');
+end $$;
+reset role;
+-- Admin vê quem ligou.
+update public.lojas set whatsapp = '(24) 98802-9067' where id = '20000000-0000-4000-a000-000000000003';
+set role authenticated;
+set request.jwt.claim.sub = 'c0000000-0000-4000-a000-00000000000c';
+do $$ begin
+  assert (select array_agg(nome_fantasia) from public.admin_pdvs_pedido_whatsapp())
+         = (select array_agg(nome_fantasia) from public.pdvs where id = '10000000-0000-4000-a000-000000000002');
+  assert (select bool_and(tem_whatsapp) from public.admin_pdvs_pedido_whatsapp());
+end $$;
+-- Desligar funciona sempre (dono).
+set request.jwt.claim.sub = '00000000-0000-4000-a000-000000000002';
+do $$ begin
+  assert not public.definir_pedido_whatsapp('10000000-0000-4000-a000-000000000002', false);
+end $$;
+reset role;
+update public.lojas set whatsapp = null where id = '20000000-0000-4000-a000-000000000003';
+drop table public._teste_casos_whatsapp;
 
 \echo 'OK — todos os testes do banco passaram'
