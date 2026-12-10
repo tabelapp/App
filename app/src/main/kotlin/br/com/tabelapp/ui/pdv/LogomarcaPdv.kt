@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -30,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +43,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import br.com.tabelapp.core.Logomarca
+import br.com.tabelapp.core.OpcaoPedido
 import br.com.tabelapp.ui.tema.CoresTabelapp
 
 /** Bytes da imagem -> imagem para a tela (null se não der para ler). */
@@ -98,6 +104,11 @@ internal fun CartaoVitrine(
     aoCompartilhar: () -> Unit,
     aoEnviarLogomarca: () -> Unit,
     aoTentarDeNovo: () -> Unit,
+    opcaoPedido: OpcaoPedido? = null,
+    salvandoOpcaoPedido: Boolean = false,
+    retornoOpcaoPedido: String? = null,
+    aoMudarOpcaoPedido: (Boolean) -> Unit = {},
+    aoEditarDados: () -> Unit = {},
 ) {
     val imagem = rememberLogomarca(logomarca)
     val enviando = envio == EnvioLogomarca.Enviando
@@ -149,6 +160,84 @@ internal fun CartaoVitrine(
                     textAlign = TextAlign.Center,
                 )
             }
+            if (opcaoPedido != null) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = CoresTabelapp.ContornoSuave)
+                OpcaoPedidoWhatsApp(opcaoPedido, salvandoOpcaoPedido, retornoOpcaoPedido, aoMudarOpcaoPedido, aoEditarDados)
+            }
+        }
+    }
+}
+
+/**
+ * "Receber pedidos pelo WhatsApp" (desligada por padrão). Sem WhatsApp válido na loja: botão
+ * bloqueado, com o aviso e o atalho para "Editar dados". Interruptor geral em "só planos pagos"
+ * e plano grátis: liga normalmente, com a observação "Disponível nos planos pagos".
+ */
+@Composable
+internal fun OpcaoPedidoWhatsApp(
+    opcao: OpcaoPedido,
+    salvando: Boolean,
+    retorno: String?,
+    aoMudar: (Boolean) -> Unit,
+    aoEditarDados: () -> Unit,
+) {
+    val habilitado = opcao.podeMexer && !salvando
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = opcao.ligada, enabled = habilitado, role = Role.Switch, onValueChange = aoMudar)
+                .testTag("opcao-pedido"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                OpcaoPedido.TITULO,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(12.dp))
+            if (salvando) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 8.dp), strokeWidth = 2.dp)
+            Switch(checked = opcao.ligada, onCheckedChange = null, enabled = habilitado)
+        }
+        Text(
+            OpcaoPedido.EXPLICACAO,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!opcao.temWhatsapp) {
+            Surface(
+                color = CoresTabelapp.DestaqueFundo,
+                contentColor = CoresTabelapp.TextoSobreDestaqueFundo,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.ErrorOutline, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text(OpcaoPedido.SEM_WHATSAPP, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    }
+                    TextButton(
+                        onClick = aoEditarDados,
+                        colors = ButtonDefaults.textButtonColors(contentColor = CoresTabelapp.TextoSobreDestaqueFundo),
+                        modifier = Modifier.align(Alignment.End),
+                    ) { Text("Editar dados", fontWeight = FontWeight.Bold) }
+                }
+            }
+        } else if (!opcao.planoPermite) {
+            Text(
+                OpcaoPedido.SO_PLANOS_PAGOS,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = CoresTabelapp.TextoSobreDestaqueFundo,
+            )
+        }
+        if (retorno != null && retorno != opcao.aviso) {
+            Text(
+                retorno,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
 }

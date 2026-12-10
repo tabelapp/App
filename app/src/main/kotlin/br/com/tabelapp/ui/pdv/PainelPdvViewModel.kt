@@ -13,6 +13,7 @@ import br.com.tabelapp.core.PromocaoPdv
 import br.com.tabelapp.core.RascunhoPreco
 import br.com.tabelapp.core.ResultadoImportacao
 import br.com.tabelapp.core.Logomarca
+import br.com.tabelapp.core.OpcaoPedido
 import br.com.tabelapp.core.StatusCatalogo
 import br.com.tabelapp.core.Texto
 import br.com.tabelapp.core.TipoEmpresa
@@ -63,6 +64,11 @@ data class EstadoPainel(
     /** Logomarca atual (bytes da imagem) para a prévia; null = sem logomarca. */
     val logomarca: ByteArray? = null,
     val envioLogomarca: EnvioLogomarca = EnvioLogomarca.Parado,
+    /** "Receber pedidos pelo WhatsApp"; null = ainda não carregou (o cartão não mostra a opção). */
+    val opcaoPedido: OpcaoPedido? = null,
+    val salvandoOpcaoPedido: Boolean = false,
+    /** Confirmação curta ou erro ao mexer na opção (fica no cartão até a próxima mudança). */
+    val retornoOpcaoPedido: String? = null,
 ) {
     val loja: LojaPdv? get() = lojas.firstOrNull { it.id == lojaId }
 
@@ -113,7 +119,47 @@ class PainelPdvViewModel(
 
     init {
         carregar()
-        if (pdv.tipo != TipoEmpresa.ANUNCIANTE) carregarLogomarca()
+        if (pdv.tipo != TipoEmpresa.ANUNCIANTE) {
+            carregarLogomarca()
+            carregarOpcaoPedido()
+        }
+    }
+
+    private fun carregarOpcaoPedido() {
+        viewModelScope.launch {
+            // Falha aqui não vira erro na tela: o cartão só não mostra a opção.
+            val opcao = try { repositorio.opcaoPedido(pdv.id) } catch (e: ErroAmigavel) { null }
+            _estado.update { if (it.salvandoOpcaoPedido) it else it.copy(opcaoPedido = opcao ?: it.opcaoPedido) }
+        }
+    }
+
+    /** Liga/desliga "Receber pedidos pelo WhatsApp". Mostra na hora; se o banco recusar, volta como estava. */
+    fun definirPedidoWhatsApp(ligar: Boolean) {
+        val antes = _estado.value.opcaoPedido ?: return
+        if (_estado.value.salvandoOpcaoPedido || antes.ligada == ligar) return
+        if (ligar && !antes.temWhatsapp) {
+            _estado.update { it.copy(retornoOpcaoPedido = OpcaoPedido.SEM_WHATSAPP) }
+            return
+        }
+        _estado.update { it.copy(opcaoPedido = antes.copy(ligada = ligar), salvandoOpcaoPedido = true, retornoOpcaoPedido = null) }
+        viewModelScope.launch {
+            try {
+                repositorio.definirPedidoWhatsApp(pdv.id, ligar)
+                _estado.update {
+                    it.copy(salvandoOpcaoPedido = false,
+                        retornoOpcaoPedido = if (ligar) OpcaoPedido.LIGADA else OpcaoPedido.DESLIGADA)
+                }
+            } catch (e: ErroAmigavel) {
+                val semWhatsapp = e.codigo == "sem_whatsapp" || e.message == OpcaoPedido.SEM_WHATSAPP
+                _estado.update {
+                    it.copy(
+                        opcaoPedido = if (semWhatsapp) antes.copy(temWhatsapp = false) else antes,
+                        salvandoOpcaoPedido = false,
+                        retornoOpcaoPedido = if (semWhatsapp) OpcaoPedido.SEM_WHATSAPP else OpcaoPedido.ERRO,
+                    )
+                }
+            }
+        }
     }
 
     private fun carregarLogomarca() {
@@ -268,6 +314,9 @@ class PainelPdvViewModel(
                 _estado.update { it.copy(nomeFantasia = nome.trim(), site = site.trim().ifEmpty { null }, mensagem = "Dados atualizados.") }
                 aoTerminar()
                 carregar()
+                // O WhatsApp da loja pode ter mudado: libera (ou bloqueia) a opção de pedidos.
+                _estado.update { it.copy(retornoOpcaoPedido = null) }
+                carregarOpcaoPedido()
             } catch (ex: ErroAmigavel) {
                 _estado.update { it.copy(mensagem = ex.message) }
             }

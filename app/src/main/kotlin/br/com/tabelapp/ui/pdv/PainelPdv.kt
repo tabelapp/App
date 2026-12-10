@@ -195,6 +195,11 @@ fun PainelPdv(
                     nomeLoja = estado.nomeFantasia,
                     logomarca = estado.logomarca,
                     envio = estado.envioLogomarca,
+                    opcaoPedido = estado.opcaoPedido,
+                    salvandoOpcaoPedido = estado.salvandoOpcaoPedido,
+                    retornoOpcaoPedido = estado.retornoOpcaoPedido,
+                    aoMudarOpcaoPedido = vm::definirPedidoWhatsApp,
+                    aoEditarDados = { editandoCadastro = true },
                     aoCompartilhar = {
                         vm.linkDaVitrine { slug ->
                             if (slug == null) {

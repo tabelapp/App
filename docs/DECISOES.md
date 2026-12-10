@@ -560,3 +560,25 @@ Decisão do fundador, por causa da política de pagamentos da Google Play:
   `logos/<pdv>/` (a regra `logos_escrita` só deixa o dono mexer na própria pasta). Falha na limpeza não atrapalha.
 - **Banco** (migração `20261210003800_logomarca.sql`): função `minha_logomarca(pdv)` (só o dono) e os limites da
   pasta `logos` registrados (1 MB; PNG, JPEG ou WEBP — já eram assim no painel do Supabase).
+
+## Pré-venda pelo WhatsApp opcional por PDV (versão 1.0.6, 10/12/2026)
+
+- **Opção do PDV:** "Receber pedidos pelo WhatsApp", no cartão "Minha vitrine" de "Meu negócio", com o texto
+  "Seus clientes poderão montar uma lista e enviar para o seu WhatsApp. Você fecha os detalhes direto com eles."
+  **Desligada por padrão**, inclusive para as lojas que já existiam. Só o dono do PDV liga ou desliga.
+- **A lista aparece na vitrine (site e app) só quando tudo vale ao mesmo tempo:** o PDV ligou a opção; o interruptor
+  geral `pedido_whatsapp` permite (`"todos"`, ou `"pagos"` com plano pago; `"nenhum"` desliga para todos); e a loja
+  tem WhatsApp válido. Opção desligada: sem botões + e −, sem lista e sem total; só a tabela e "Chamar no WhatsApp".
+- **WhatsApp válido = mesma regra do link wa.me** (`PedidoWhatsApp.numero` no app, `numeroLoja` no site,
+  `_whatsapp_valido` no banco): só os dígitos do campo WhatsApp da loja, de 10 a 13. Telefone fixo não conta.
+  Os casos ficam em `supabase/tests/casos_whatsapp.csv`, lido pelo teste do banco e pelo teste do app.
+- **Ligar sem WhatsApp:** a chave fica bloqueada com o aviso "Cadastre o WhatsApp da loja em "Editar dados" para
+  ligar esta opção." e o atalho "Editar dados". O banco também recusa (`sem_whatsapp`). Desligar funciona sempre.
+- **Interruptor em `"pagos"` e plano grátis:** o PDV consegue ligar; o cartão mostra "Disponível nos planos pagos."
+  e a lista só aparece quando o plano for pago.
+- **Admin:** em "Planos dos PDVs", a contagem "N PDVs recebem pedidos pelo WhatsApp" e o selo verde "Pedidos pelo
+  WhatsApp" no cartão de cada PDV que ligou (com "(loja sem WhatsApp válido)" quando o número sumiu).
+- **Banco** (migração `20261210003900_pedido_opcional.sql`): coluna `pdvs.aceita_pedido_whatsapp` (padrão falso);
+  funções `definir_pedido_whatsapp` e `minha_opcao_pedido` (só o dono), `admin_pdvs_pedido_whatsapp` (só Admin);
+  `vitrine_pedido_liberado` e `pedido_liberado` passam a exigir a opção e o WhatsApp válido (mesma assinatura).
+  Nada novo aberto para a chave anônima; o app 1.0.5 não usa nenhuma dessas funções.

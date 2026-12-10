@@ -25,4 +25,7 @@ echo "== seed"
 psql_adm -d "$BANCO" -f "$RAIZ/supabase/seed.sql"
 
 echo "== testes"
+# Casos de número de WhatsApp (os mesmos que o teste do app lê): mesma regra no banco e no app.
+psql_adm -d "$BANCO" -c "create table public._teste_casos_whatsapp (numero text, valido boolean);" \
+  -c "\\copy public._teste_casos_whatsapp from '$RAIZ/supabase/tests/casos_whatsapp.csv' with (format csv, delimiter ';', header true)"
 psql_adm -d "$BANCO" -f "$RAIZ/supabase/tests/01_regras_de_negocio.sql"

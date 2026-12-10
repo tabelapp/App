@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -49,6 +52,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.com.tabelapp.R
 import br.com.tabelapp.core.Cnpj
+import br.com.tabelapp.core.OpcaoPedido
 import br.com.tabelapp.core.OrigemLimite
 import br.com.tabelapp.core.Plano
 import br.com.tabelapp.core.PlanoPdvAdmin
@@ -56,6 +60,7 @@ import br.com.tabelapp.core.PrecoPlano
 import br.com.tabelapp.core.Validade
 import br.com.tabelapp.dados.ErroAmigavel
 import br.com.tabelapp.dados.PdvRepositorio
+import br.com.tabelapp.ui.tema.CoresTabelapp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,6 +79,8 @@ data class EstadoPlanosPdvs(
     val ocupado: String? = null,
     val erro: String? = null,
     val mensagem: String? = null,
+    /** PDVs que ligaram "Receber pedidos pelo WhatsApp" (id -> a loja tem WhatsApp válido); null = não carregou. */
+    val pedidoWhatsApp: Map<String, Boolean>? = null,
 )
 
 /** Admin: ativa, renova, troca ou cancela o plano de um PDV e cria banners (tudo combinado fora do app). */
@@ -97,10 +104,17 @@ class PlanosPdvsViewModel(private val repositorio: PdvRepositorio) : ViewModel()
             try {
                 val lista = repositorio.planosPdvs(_estado.value.busca)
                 _estado.update { it.copy(carregando = false, lista = lista) }
+                carregarPedidoWhatsApp()
             } catch (e: ErroAmigavel) {
                 _estado.update { it.copy(carregando = false, erro = e.message) }
             }
         }
+    }
+
+    /** Quem recebe pedidos pelo WhatsApp. Falha aqui só esconde a contagem e os selos. */
+    private suspend fun carregarPedidoWhatsApp() {
+        val pdvs = try { repositorio.pdvsComPedidoWhatsApp() } catch (e: ErroAmigavel) { null }
+        _estado.update { it.copy(pedidoWhatsApp = pdvs?.associate { p -> p.id to p.temWhatsapp }) }
     }
 
     fun definir(pdv: PlanoPdvAdmin, plano: Plano, validade: LocalDate, observacao: String) = agir(pdv) {
@@ -160,6 +174,10 @@ fun TelaPlanosPdvs(repositorio: PdvRepositorio, aoFechar: () -> Unit) {
                     IconButton(onClick = aoFechar) { Icon(Icons.Default.Close, contentDescription = stringResource(R.string.planos_fechar)) }
                 }
                 Text(stringResource(R.string.admin_planos_texto), style = MaterialTheme.typography.bodySmall)
+                estado.pedidoWhatsApp?.let {
+                    Text(OpcaoPedido.contagemAdmin(it.size), fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("contagem-pedido-whatsapp"))
+                }
                 OutlinedTextField(
                     value = estado.busca, onValueChange = vm::alterarBusca,
                     label = { Text(stringResource(R.string.admin_estabelecimentos_busca)) },
@@ -183,6 +201,7 @@ fun TelaPlanosPdvs(repositorio: PdvRepositorio, aoFechar: () -> Unit) {
                     CartaoPlanoPdv(
                         pdv = pdv,
                         ocupado = estado.ocupado == pdv.id,
+                        pedidoWhatsApp = estado.pedidoWhatsApp?.get(pdv.id),
                         aoAtivar = { ativando = pdv },
                         aoCancelar = { cancelando = pdv },
                         aoCriarBanner = { criandoBanner = pdv },
@@ -245,10 +264,12 @@ fun TelaPlanosPdvs(repositorio: PdvRepositorio, aoFechar: () -> Unit) {
 @Composable
 private fun CartaoPlanoPdv(
     pdv: PlanoPdvAdmin, ocupado: Boolean, aoAtivar: () -> Unit, aoCancelar: () -> Unit, aoCriarBanner: () -> Unit,
+    pedidoWhatsApp: Boolean? = null,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(pdv.nomeFantasia, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (pedidoWhatsApp != null) SeloPedidoWhatsApp(temWhatsapp = pedidoWhatsApp)
             Text("CNPJ ${Cnpj.formatar(pdv.cnpj)} · ${pdv.itensAtivos} itens ativos", style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.admin_plano_atual, pdv.planoNome), fontWeight = FontWeight.SemiBold)
             pdv.planoAte?.let { Text(stringResource(R.string.admin_plano_ate, Validade.formatar(it)), style = MaterialTheme.typography.bodySmall) }
@@ -381,4 +402,23 @@ private fun DialogoCriarBanner(
         },
         dismissButton = { TextButton(onClick = aoFechar) { Text("Cancelar") } },
     )
+}
+
+/** Selo no cartão do PDV que ligou "Receber pedidos pelo WhatsApp". */
+@Composable
+internal fun SeloPedidoWhatsApp(temWhatsapp: Boolean) {
+    Surface(
+        color = CoresTabelapp.WhatsApp,
+        // Texto escuro: contraste maior que o branco sobre o verde.
+        contentColor = Color.Black,
+        shape = RoundedCornerShape(50),
+        modifier = Modifier.testTag("selo-pedido-whatsapp"),
+    ) {
+        Text(
+            if (temWhatsapp) OpcaoPedido.SELO_ADMIN else "${OpcaoPedido.SELO_ADMIN} (loja sem WhatsApp válido)",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
 }

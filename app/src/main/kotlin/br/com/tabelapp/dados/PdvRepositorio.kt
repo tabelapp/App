@@ -12,6 +12,8 @@ import br.com.tabelapp.core.PdvAdmin
 import br.com.tabelapp.core.PdvPendente
 import br.com.tabelapp.core.Planilha
 import br.com.tabelapp.core.Plano
+import br.com.tabelapp.core.OpcaoPedido
+import br.com.tabelapp.core.PdvPedidoWhatsApp
 import br.com.tabelapp.core.PlanoPdvAdmin
 import br.com.tabelapp.core.PontoGeo
 import br.com.tabelapp.core.PrecoDenunciado
@@ -67,6 +69,12 @@ interface PdvRepositorio {
 
     /** A logomarca atual (bytes da imagem) para a prévia no painel; null = sem logomarca. */
     suspend fun minhaLogomarca(pdvId: String): ByteArray?
+
+    /** "Receber pedidos pelo WhatsApp": situação para o painel do dono (desligada por padrão). */
+    suspend fun opcaoPedido(pdvId: String): OpcaoPedido
+
+    /** Liga ou desliga. Ligar sem WhatsApp válido na loja dá [ErroAmigavel] com codigo "sem_whatsapp". */
+    suspend fun definirPedidoWhatsApp(pdvId: String, ligar: Boolean)
 
     /** Horário de funcionamento da loja (texto livre; vazio = tira). */
     suspend fun definirHorario(lojaId: String, horario: String?)
@@ -171,6 +179,9 @@ interface PdvRepositorio {
     /** Ativa, renova ou troca o plano pago até [validade]. */
     suspend fun definirPlano(pdvId: String, plano: String, validade: LocalDate, observacao: String?)
     suspend fun cancelarPlano(pdvId: String, observacao: String?)
+
+    /** PDVs que ligaram "Receber pedidos pelo WhatsApp". */
+    suspend fun pdvsComPedidoWhatsApp(): List<PdvPedidoWhatsApp>
 
     /** Lojas ainda sem pino no mapa (o Admin localiza de uma vez). */
     suspend fun lojasSemCoordenadas(): List<LojaSemLocal>

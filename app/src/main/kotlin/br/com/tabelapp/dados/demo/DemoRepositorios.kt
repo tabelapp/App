@@ -2,6 +2,9 @@ package br.com.tabelapp.dados.demo
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import br.com.tabelapp.core.OpcaoPedido
+import br.com.tabelapp.core.PdvPedidoWhatsApp
+import br.com.tabelapp.core.PedidoWhatsApp
 import br.com.tabelapp.core.Banner
 import br.com.tabelapp.core.BannerDenunciado
 import br.com.tabelapp.core.CadastroPdv
@@ -229,6 +232,8 @@ class DemoBanco {
     val lojasEditadas = mutableMapOf<String, LojaPdv>()
     /** Logomarca enviada na demonstração (só na memória). */
     val logomarcas = mutableMapOf<String, ByteArray>()
+    /** PDVs que ligaram "Receber pedidos pelo WhatsApp" na demonstração. */
+    val pedidoWhatsApp = mutableSetOf<String>()
     val promocoesDemo = mutableListOf<Pair<String, PromocaoPdv>>()
     /** Plano pago (código e validade) e teste grátis por PDV, e os itens pausados pelo PDV. */
     val planosPagos = mutableMapOf<String, Pair<String, LocalDate>>()
@@ -390,6 +395,22 @@ class DemoPdvRepositorio(private val banco: DemoBanco) : PdvRepositorio {
     }
 
     override suspend fun minhaLogomarca(pdvId: String): ByteArray? = banco.logomarcas[pdvId]
+
+    private suspend fun temWhatsAppDemo(pdvId: String): Boolean =
+        lojas(pdvId).any { PedidoWhatsApp.numero(it.whatsapp) != null }
+
+    override suspend fun opcaoPedido(pdvId: String): OpcaoPedido =
+        OpcaoPedido(ligada = pdvId in banco.pedidoWhatsApp, temWhatsapp = temWhatsAppDemo(pdvId), planoPermite = true)
+
+    override suspend fun definirPedidoWhatsApp(pdvId: String, ligar: Boolean) {
+        delay(300)
+        if (ligar && !temWhatsAppDemo(pdvId)) throw ErroAmigavel(OpcaoPedido.SEM_WHATSAPP, codigo = "sem_whatsapp")
+        if (ligar) banco.pedidoWhatsApp += pdvId else banco.pedidoWhatsApp -= pdvId
+    }
+
+    override suspend fun pdvsComPedidoWhatsApp(): List<PdvPedidoWhatsApp> =
+        banco.pdvs.filter { it.meu.id in banco.pedidoWhatsApp }
+            .map { PdvPedidoWhatsApp(it.meu.id, it.meu.nomeFantasia, temWhatsAppDemo(it.meu.id)) }
 
     override suspend fun definirHorario(lojaId: String, horario: String?) {
         val atual = lojas(lojaId.removePrefix("loja-")).firstOrNull() ?: return
